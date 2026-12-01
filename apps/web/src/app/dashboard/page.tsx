@@ -32,22 +32,25 @@ import { DASHBOARD_TAB_EVENT } from '@/components/ask/AskPalette'
 import { OnboardingProfile } from '@/components/growth/OnboardingProfile'
 import { SectionErrorBoundary } from '@/components/ui/SectionErrorBoundary'
 import { RetiredKeyNotice } from '@/components/dashboard/RetiredKeyNotice'
+import { SubTabs } from '@/components/dashboard/SubTabs'
+import { GUARD_VIEWS, SCAN_GROUP, isGuardView, menuItemFor, resolveTab, type GuardView } from '@/lib/dashboardNav'
 
 const pageCopy: Record<DashboardTab, { title: string; subtitle: string; docsHref?: string }> = {
-  overview: { title: 'Dashboard', subtitle: 'Your agent security posture at a glance — what changed, what needs attention.' },
+  overview: { title: 'Home', subtitle: 'Where you are, and what to do next.' },
   agents: { title: 'Agents', subtitle: 'Monitor the security posture of every AI agent you’ve verified.' },
   scan: { title: 'Scan agent', subtitle: 'Create a private security report from agent code or configuration.' },
   reports: { title: 'Security reports', subtitle: 'Review findings, fixes, and report visibility.' },
-  checks: { title: 'Verification Checks', subtitle: 'The real, auditable catalog of checks Agent Verify runs on every scan.', docsHref: '/docs#catalog' },
+  checks: { title: 'Check library', subtitle: 'The real, auditable catalog of checks Agent Verify runs on every scan.', docsHref: '/docs#catalog' },
   policies: { title: 'Policies', subtitle: 'Define the security requirements agents must meet.', docsHref: '/docs' },
-  workspace: { title: 'Workspace', subtitle: 'Members, roles, activity, and webhooks shared across your team.', docsHref: '/docs' },
+  workspace: { title: 'Team', subtitle: 'A shared workspace: members, roles, activity and webhooks. Team plan seats are under Billing.', docsHref: '/docs' },
   billing: { title: 'Billing & plan', subtitle: 'Your plan, scan usage, and Stripe billing — without leaving the dashboard.' },
   integrations: { title: 'Integrations', subtitle: 'Real ways to connect Agent Verify to your workflow.', docsHref: '/docs#ci-cd' },
   redteam: { title: 'Injection tests', subtitle: 'Send known prompt-injection attacks to your own agent and see which ones it falls for.', docsHref: '/developers' },
   profiles: { title: 'Public agent profiles', subtitle: 'A signed public page per agent that shows customers its scan, injection-test and runtime-protection results.', docsHref: '/docs#agent-profiles' },
-  guard: { title: 'Agent Guard', subtitle: 'Runtime protection: what your agents tried to do, and what was blocked or approved.', docsHref: '/developers#guard' },
-  github: { title: 'Repos & PR checks', subtitle: 'Scan every pull request on GitHub, GitLab and Bitbucket, and watch each repo’s security score over time.', docsHref: '/developers' },
+  guard: { title: 'Agent Guard', subtitle: 'Checks what Claude Code, Cursor and your own agents try to do, and blocks or asks before anything risky happens.', docsHref: '/docs#coding-agents' },
+  github: { title: 'Pull requests', subtitle: 'Check every pull request on GitHub, GitLab and Bitbucket, and watch each repo’s security score over time.', docsHref: '/developers' },
   api: { title: 'API access', subtitle: 'Run Agent Verify from your terminal or automation workflow.', docsHref: '/docs#cli' },
+  connect: { title: 'Connect', subtitle: 'Your API key, the CLI, editors, CI and Slack: everything that links Agent Verify to your tools.', docsHref: '/docs#cli' },
   settings: { title: 'Settings', subtitle: 'Manage appearance, account, and workspace preferences.' },
 }
 
@@ -55,6 +58,7 @@ export default function DashboardPage() {
   const { user, loading } = useAuth()
   const router = useRouter()
   const [tab, setTab] = useState<DashboardTab>('overview')
+  const [guardView, setGuardView] = useState<GuardView>('activity')
   const [refreshKey, setRefreshKey] = useState(0)
   const [reportBadge, setReportBadge] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -75,27 +79,37 @@ export default function DashboardPage() {
     if (!loading && !user) router.replace('/login?next=/dashboard')
   }, [loading, user, router])
 
-  // Each section has its own address (?tab=...), so refresh keeps your place and Back works.
-  const showTab = useCallback((nextTab: DashboardTab) => {
+  // Each section has its own address (?tab=..., and &view=... inside Agent Guard), so refresh keeps your
+  // place and Back works. Old addresses (?tab=api, ?tab=integrations) open their new home.
+  const showTab = useCallback((requested: DashboardTab, view?: GuardView) => {
+    const nextTab = resolveTab(requested)
     setTab(nextTab)
+    if (nextTab === 'guard') setGuardView(view ?? 'activity')
     const url = new URL(window.location.href)
-    if (url.searchParams.get('tab') !== nextTab) {
+    const wantView = nextTab === 'guard' && view && view !== 'activity' ? view : null
+    if (url.searchParams.get('tab') !== nextTab || url.searchParams.get('view') !== wantView) {
       url.searchParams.set('tab', nextTab)
+      if (wantView) url.searchParams.set('view', wantView)
+      else url.searchParams.delete('view')
       window.history.pushState(null, '', url.pathname + url.search)
     }
     window.scrollTo({ top: 0 })
   }, [])
 
-  // The Ask box (Ctrl+K) can switch tabs while the dashboard is open.
+  // The Ask box (Ctrl+K) and the home checklist can switch tabs while the dashboard is open.
   useEffect(() => {
     const onTab = (e: Event) => {
-      const next = (e as CustomEvent<DashboardTab>).detail
-      if (next && Object.prototype.hasOwnProperty.call(pageCopy, next)) showTab(next)
+      const detail = (e as CustomEvent<DashboardTab | { tab: DashboardTab; view?: GuardView }>).detail
+      const next = typeof detail === 'string' ? detail : detail?.tab
+      const view = typeof detail === 'object' && detail && isGuardView(detail.view) ? detail.view : undefined
+      if (next && Object.prototype.hasOwnProperty.call(pageCopy, next)) showTab(next, view)
     }
     // Back / Forward move between dashboard sections instead of leaving the app.
     const onPop = () => {
-      const t = new URLSearchParams(window.location.search).get('tab') ?? 'overview'
-      setTab(Object.prototype.hasOwnProperty.call(pageCopy, t) ? t as DashboardTab : 'overview')
+      const params = new URLSearchParams(window.location.search)
+      setTab(resolveTab(params.get('tab')))
+      const v = params.get('view')
+      setGuardView(isGuardView(v) ? v : 'activity')
     }
     window.addEventListener(DASHBOARD_TAB_EVENT, onTab)
     window.addEventListener('popstate', onPop)
@@ -111,9 +125,11 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!user || typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
-    if (params.has('slack_link')) setTab('integrations')
+    if (params.has('slack_link')) setTab('connect')
     const requested = params.get('tab')
-    if (requested && Object.prototype.hasOwnProperty.call(pageCopy, requested)) setTab(requested as DashboardTab)
+    if (requested && Object.prototype.hasOwnProperty.call(pageCopy, requested)) setTab(resolveTab(requested))
+    const view = params.get('view')
+    if (isGuardView(view)) setGuardView(view)
     if (params.get('tab') === 'github' || params.has('github_installation') || (params.has('code') && params.has('state'))) setTab('github')
     if (params.get('billing') === 'success') {
       setBillingSuccess(true)
@@ -134,9 +150,9 @@ export default function DashboardPage() {
     )
   }
 
-  const changeTab = (nextTab: DashboardTab) => {
+  const changeTab = (nextTab: DashboardTab, view?: GuardView) => {
     if (nextTab === 'reports') setReportBadge(0)
-    showTab(nextTab)
+    showTab(nextTab, view)
     setMenuOpen(false)
   }
 
@@ -222,11 +238,18 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <div key={`content-${tab}`} className="av-animate-rise">
-            {tab !== 'api' && <RetiredKeyNotice user={user} onOpenApi={() => changeTab('api')} />}
+          {menuItemFor(tab) === 'scan' && (
+            <SubTabs label="Scan an agent" items={SCAN_GROUP.map(i => ({ id: i.id, label: i.label, badge: i.id === 'reports' ? reportBadge : undefined }))} active={tab} onChange={id => changeTab(id)} />
+          )}
+          {tab === 'guard' && (
+            <div className="mx-auto max-w-5xl"><SubTabs label="Agent Guard" items={GUARD_VIEWS} active={guardView} onChange={v => changeTab('guard', v)} /></div>
+          )}
+
+          <div key={`content-${tab}-${tab === 'guard' ? guardView : ''}`} className="av-animate-rise">
+            {tab !== 'connect' && <RetiredKeyNotice user={user} onOpenApi={() => changeTab('connect')} />}
             <SectionErrorBoundary label={pageCopy[tab].title}>
             {tab === 'overview' && (
-              <DashboardOverview user={user} onGoToScan={() => changeTab('scan')} onGoToAgent={goToAgent} />
+              <DashboardOverview user={user} onGoToScan={() => changeTab('scan')} onGoToAgent={goToAgent} onOpen={(t, v) => changeTab(t, v)} isTeamPlan={billingSummary.isTeam} />
             )}
             {tab === 'agents' && (
               <AgentsInventory key={refreshKey} user={user} onOpenAgent={goToAgent} />
@@ -247,13 +270,17 @@ export default function DashboardPage() {
             {tab === 'policies' && <PolicyProfiles user={user} />}
             {tab === 'workspace' && <Workspace user={user} onNavigate={changeTab} />}
             {tab === 'billing' && <Billing user={user} />}
-            {tab === 'integrations' && <Integrations user={user} />}
+            {tab === 'connect' && (
+              <div className="space-y-8">
+                <APIAccess />
+                <Integrations user={user} />
+              </div>
+            )}
             {tab === 'github' && <GithubMonitoring user={user} />}
-            {tab === 'guard' && <AgentGuard user={user} />}
+            {tab === 'guard' && <AgentGuard user={user} view={guardView} onView={v => changeTab('guard', v)} onOpen={t => changeTab(t)} />}
             {tab === 'profiles' && <AgentProfiles user={user} />}
             {tab === 'redteam' && <InjectionTests user={user} isPro={summarizeBillingState(billing.status).isActivePro} />}
-            {tab === 'api' && <APIAccess />}
-            {tab === 'settings' && <Settings onNavigate={changeTab} />}
+            {tab === 'settings' && <Settings />}
             </SectionErrorBoundary>
           </div>
         </div>

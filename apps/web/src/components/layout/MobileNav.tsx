@@ -8,33 +8,10 @@ import type { DashboardTab } from '@/types'
 import { useAuth } from '@/components/auth/AuthProvider'
 import { assetUrl } from '@/lib/assets'
 import { NavIcon } from '@/components/layout/NavIcon'
+import { NAV_FOOTER, NAV_SECTIONS, menuItemFor } from '@/lib/dashboardNav'
 
-interface NavItem { id: DashboardTab; label: string }
-interface NavSection { label: string; items: NavItem[] }
-
-const SECTIONS: NavSection[] = [
-  { label: 'Overview', items: [
-    { id: 'overview', label: 'Dashboard' },
-    { id: 'agents', label: 'Agents' },
-  ] },
-  { label: 'Verify', items: [
-    { id: 'scan', label: 'Scan' },
-    { id: 'reports', label: 'Reports' },
-    { id: 'checks', label: 'Verification Checks' },
-    { id: 'policies', label: 'Policies' },
-  ] },
-  { label: 'Platform', items: [
-    { id: 'workspace', label: 'Workspace' },
-    { id: 'billing', label: 'Billing / Plan' },
-    { id: 'integrations', label: 'Integrations' },
-    { id: 'github', label: 'Repos & PR checks' },
-    { id: 'guard', label: 'Agent Guard' },
-    { id: 'redteam', label: 'Injection tests' },
-    { id: 'profiles', label: 'Public profiles' },
-    { id: 'api', label: 'API / CLI' },
-    { id: 'settings', label: 'Settings' },
-  ] },
-]
+// Same menu as the desktop sidebar (lib/dashboardNav.ts), with the account pages as the last section.
+const SECTIONS = [...NAV_SECTIONS.map(s => ({ ...s, label: s.label || 'Start' })), { label: 'Account', items: NAV_FOOTER }]
 
 /** Full-navigation slide-in drawer for mobile — the "everything else" complement to BottomNav's
  * 4 thumb-reachable shortcuts. Traps focus loosely (closes on Escape/backdrop) and respects
@@ -55,6 +32,7 @@ export function MobileNavDrawer({
   planLabel: string
 }) {
   const { user, signOut } = useAuth()
+  const selected = menuItemFor(active)
 
   useEffect(() => {
     if (!open) return
@@ -99,17 +77,17 @@ export function MobileNavDrawer({
                   <button
                     key={item.id}
                     onClick={() => { onChange(item.id); onClose() }}
-                    aria-current={active === item.id ? 'page' : undefined}
+                    aria-current={selected === item.id ? 'page' : undefined}
                     style={{
-                      backgroundColor: active === item.id ? 'var(--surface)' : 'transparent',
-                      color: active === item.id ? 'var(--text-primary)' : 'var(--text-muted)',
-                      borderLeft: active === item.id ? '2px solid #7C3AED' : '2px solid transparent',
+                      backgroundColor: selected === item.id ? 'var(--surface)' : 'transparent',
+                      color: selected === item.id ? 'var(--text-primary)' : 'var(--text-muted)',
+                      borderLeft: selected === item.id ? '2px solid #7C3AED' : '2px solid transparent',
                     }}
                     className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-sm font-semibold"
                   >
                     <NavIcon id={item.id} />
-                    <span>{item.label}</span>
-                    {item.id === 'reports' && reportBadge && reportBadge > 0 ? (
+                    <span className="min-w-0 text-left leading-tight">{item.label}{item.hint && <span className="block truncate text-[11px] font-normal" style={{ color: 'var(--text-muted)' }}>{item.hint}</span>}</span>
+                    {item.id === 'scan' && reportBadge && reportBadge > 0 ? (
                       <span className="ml-auto rounded-full bg-[#E03E3E] px-2 py-0.5 text-[11px] font-bold text-white">{reportBadge > 9 ? '9+' : reportBadge}</span>
                     ) : null}
                   </button>
@@ -119,7 +97,7 @@ export function MobileNavDrawer({
           ))}
           <div style={{ borderTop: '1px solid var(--border)' }} className="space-y-0.5 pt-3">
             <Link href="/docs" onClick={onClose} style={{ color: 'var(--text-muted)' }} className="flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-semibold">
-              <span className="w-4 text-center" aria-hidden="true">▥</span><span>Docs</span>
+              <NavIcon id="docs" /><span>Help &amp; docs</span>
             </Link>
           </div>
         </nav>

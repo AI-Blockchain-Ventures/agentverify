@@ -34,19 +34,25 @@ assert.match(billingComponent, /openBillingPortal/, 'Billing.tsx must use the re
 
 // --- Sidebar's persistent "Billing / Plan" item must be an in-app tab switch, never a Link to
 // the public marketing page (the exact regression that broke the app shell in production) ---
+// Since the 2026-12 menu simplification the item is "Billing", defined in lib/dashboardNav.ts and
+// rendered by the same in-app button as every other menu item.
 const sidebar = read('components/layout/Sidebar.tsx')
-const sidebarBillingBlock = sidebar.slice(sidebar.indexOf('Billing / Plan') - 700, sidebar.indexOf('Billing / Plan') + 50)
-assert.ok(sidebarBillingBlock.includes("onChange('billing')"), "Sidebar's Billing / Plan item must call onChange('billing'), not navigate away")
-assert.ok(!/<Link[^>]*href=["']\/pricing["'][^>]*>[^<]*Billing/.test(sidebar), "Sidebar must never wrap 'Billing / Plan' in a <Link href=\"/pricing\">  again")
+const navSource = read('lib/dashboardNav.ts')
+assert.match(navSource, /NAV_FOOTER[\s\S]*\{ id: 'billing', label: 'Billing' \}/, 'Billing must be a menu item in NAV_FOOTER')
+assert.match(sidebar, /\{NAV_FOOTER\.map\(item\)\}/, 'the sidebar renders the footer items with the shared item button')
+assert.match(sidebar, /<button key=\{it\.id\} onClick=\{\(\) => onChange\(it\.id\)\}/, "every menu item, Billing included, is an in-app onChange(...) button, not a link away")
+assert.ok(!/href=["']\/pricing["']/.test(sidebar), 'Sidebar must never link to /pricing again')
 
 // --- Mobile nav drawer must offer the same in-app billing tab (parity with desktop) ---
 const mobileNav = read('components/layout/MobileNav.tsx')
-assert.match(mobileNav, /id:\s*'billing'/, 'MobileNavDrawer must include the billing tab so mobile has the same in-app destination as desktop')
+// It builds its menu from the same NAV_SECTIONS + NAV_FOOTER as the desktop sidebar (Billing is in NAV_FOOTER).
+assert.match(mobileNav, /\{ label: 'Account', items: NAV_FOOTER \}/, 'MobileNavDrawer must include NAV_FOOTER (which has Billing) so mobile has the same in-app destination as desktop')
+assert.match(mobileNav, /onClick=\{\(\) => \{ onChange\(item\.id\); onClose\(\) \}\}/, 'phone menu items switch tabs in the app')
 
-// --- Settings' billing card must switch tabs in-app, never Link out to /pricing for its primary
-// billing entry point (upgrade/compare-plan CTAs elsewhere are fine — this checks the card itself) ---
+// --- Settings no longer repeats links to other pages (2026-12: Billing is its own menu item). It must
+// still never send a signed-in person out to the public /pricing page. ---
 const settings = read('components/dashboard/Settings.tsx')
-assert.match(settings, /tab:\s*'billing'\s*as const/, "Settings' quick-nav grid must route its Billing card through onNavigate('billing'), not an external Link")
-assert.ok(!/<Link\s+href=["']\/pricing["'][^>]*>\s*<p[^>]*>Billing/.test(settings), 'Settings must never wrap its Billing card in a <Link href="/pricing"> again')
+assert.ok(!/href=["']\/pricing["']/.test(settings), 'Settings must never link out to /pricing')
+assert.ok(!/tab:\s*'(workspace|billing|api|integrations)'\s*as const/.test(settings), 'Settings must not repeat links to pages that are already in the menu')
 
 console.log('billingNavigation.test.mjs: all assertions passed')

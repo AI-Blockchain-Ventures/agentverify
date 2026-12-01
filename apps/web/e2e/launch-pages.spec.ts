@@ -17,7 +17,9 @@ test('check library lists every check and filters by search, severity and "new i
 
 test('a check help page explains the risk and the fix, without the Pro code snippet', async ({ page }) => {
   await page.goto('checks/av-mcp-105/')
-  await expect(page).toHaveTitle(/Hidden instructions inside an MCP tool description \(AV-MCP-105\)/)
+  // Titles are fitted to what Google shows (lib/seo.ts fitTitle): the check code is dropped when it would not fit.
+  await expect(page).toHaveTitle(/^Hidden instructions inside an MCP tool description/)
+  await expect(page.getByText('AV-MCP-105', { exact: true }).first()).toBeVisible()
   for (const h of ['What it finds', 'Why it matters', 'How to fix it', 'Check details']) await expect(page.getByRole('heading', { name: h })).toBeVisible()
   await expect(page.getByText('What an attacker could do:')).toBeVisible()
   await expect(page.getByText('New in 2.0', { exact: true })).toBeVisible()
@@ -37,9 +39,17 @@ test('State of MCP Security report shows computed numbers and links to servers',
   expect(overflow).toBeLessThanOrEqual(1)
 })
 
-test("What's new page is linked from the homepage announcement", async ({ page }) => {
+test('the homepage announcement opens the Claude Code & Cursor guard page', async ({ page }) => {
   await page.goto('./')
   await page.getByRole('link', { name: /Agent Verify 2\.1 · Guard for Claude Code/ }).click()
+  await expect(page).toHaveURL(/\/claude-code-cursor-guard\/$/)
+  await expect(page.getByRole('heading', { level: 1, name: /Stop your AI coding agent/ })).toBeVisible()
+  await expect(page.getByText('npx agentverify@latest protect').first()).toBeVisible()
+})
+
+test("What's new is still linked from every page's footer", async ({ page }) => {
+  await page.goto('./')
+  await page.locator('footer').getByRole('link', { name: "What's new in 2.1" }).click()
   await expect(page).toHaveURL(/\/whats-new\/$/)
   await expect(page.getByRole('heading', { level: 1, name: "What's new in 2.1" })).toBeVisible()
 })

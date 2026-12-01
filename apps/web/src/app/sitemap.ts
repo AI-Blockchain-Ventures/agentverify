@@ -11,6 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: '/pricing/', priority: 0.8, changeFrequency: 'weekly' },
     { path: '/trust/', priority: 0.6, changeFrequency: 'monthly' },
     { path: '/status/', priority: 0.3, changeFrequency: 'daily' },
+    { path: '/claude-code-cursor-guard/', priority: 0.9, changeFrequency: 'monthly' },
     { path: '/developers/', priority: 0.8, changeFrequency: 'monthly' },
     { path: '/mcp/', priority: 0.8, changeFrequency: 'weekly' },
     { path: '/checks/', priority: 0.8, changeFrequency: 'weekly' },

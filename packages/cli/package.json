@@ -2,7 +2,7 @@
   "name": "agentverify",
   "version": "2.1.5",
   "mcpName": "io.github.AI-Blockchain-Ventures/agentverify",
-  "description": "CLI and SDK for Agent Verify — execution trust analysis for AI agents",
+  "description": "Security for AI agents: a free guard for Claude Code and Cursor that blocks risky commands before they run, plus a scanner, CLI and SDK.",
   "bin": {
     "agentverify": "dist/cli.js"
   },
@@ -38,15 +38,26 @@
     "node": ">=18.0.0"
   },
   "keywords": [
-    "ai",
-    "agents",
-    "security",
-    "verification",
-    "a2spa",
+    "claude-code",
+    "cursor",
+    "ai-coding-agent",
+    "coding-agent",
+    "guard",
+    "hooks",
+    "mcp",
+    "mcp-security",
+    "ai-agents",
     "agent-security",
+    "ai-security",
+    "llm-security",
+    "prompt-injection",
+    "secrets",
+    "security-scanner",
+    "owasp",
+    "ai",
     "llm",
-    "ai-safety",
-    "cli"
+    "cli",
+    "a2spa"
   ],
   "author": "AI Blockchain Ventures LLC <hello@aiblockchainventures.com>",
   "license": "MIT",

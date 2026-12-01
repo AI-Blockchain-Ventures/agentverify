@@ -12,26 +12,28 @@ const inter = Inter({
 });
 
 const SITE_URL = "https://aimodularity.com/agentverify/";
+// Kept under the length Google shows (about 60 / 155 characters); test/seo.test.mjs checks it.
+const HOME_TITLE = "Agent Verify — AI Agent Security & Claude Code Guard";
 const DESCRIPTION =
-  "Agent Verify inspects AI agents for permissions, dangerous tools, execution controls, exposed secrets, runtime risks, dependencies, and audit gaps before deployment — then issues a VERIFIED or NOT VERIFIED result with evidence.";
+  "Stop Claude Code and Cursor from reading secrets or running risky commands, and scan AI agents, tools and MCP configs for security risks. Free to start.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Agent Verify — Security for AI Agents, From First Commit to Production",
+    default: HOME_TITLE,
     template: "%s — Agent Verify",
   },
   description: DESCRIPTION,
   alternates: { canonical: SITE_URL },
   keywords: [
     "AI agent security",
-    "agent verification",
+    "Claude Code security",
+    "Cursor security",
+    "AI coding agent guard",
+    "MCP security",
     "AI agent scanner",
-    "A2SPA",
-    "LLM security",
     "prompt injection",
-    "agent permissions audit",
-    "AI security tool",
+    "LLM security",
   ],
   authors: [{ name: "AI Blockchain Ventures LLC" }],
   icons: {
@@ -42,7 +44,7 @@ export const metadata: Metadata = {
 
   // Open Graph metadata for social sharing
   openGraph: {
-    title: "Agent Verify — Security for AI Agents, From First Commit to Production",
+    title: HOME_TITLE,
     description: DESCRIPTION,
     url: SITE_URL,
     siteName: "Agent Verify",
@@ -52,7 +54,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Agent Verify — Security for AI Agents, From First Commit to Production",
+    title: HOME_TITLE,
     description: DESCRIPTION,
     images: [OG_IMAGE.url],
   },

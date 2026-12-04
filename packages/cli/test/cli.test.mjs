@@ -16,7 +16,8 @@ export async function run(request) { return tools.pay.execute(request) }
 const run = (args, env = {}) => new Promise((resolve) => {
   const child = spawn(process.execPath, [cli, ...args], {
     cwd: root,
-    env: { ...process.env, ...env },
+    // Never use a real key from the developer's machine: tests talk only to local fake servers.
+    env: { ...process.env, AGENTVERIFY_API_KEY: '', AGENTVERIFY_API_URL: '', ...env },
   })
   let stdout = ''
   let stderr = ''

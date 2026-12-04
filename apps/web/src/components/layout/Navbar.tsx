@@ -11,6 +11,7 @@ interface NavbarProps {
 }
 
 const links = [
+  { href: '/claude-code-cursor-guard', label: 'Guard' },
   { href: '/agentspoofed', label: 'Live Demo' },
   { href: '/mcp', label: 'MCP Safety' },
   { href: '/developers', label: 'Developers' },

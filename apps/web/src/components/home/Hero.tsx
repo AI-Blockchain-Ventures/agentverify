@@ -20,7 +20,7 @@ export function Hero({ openAuth }: HeroProps) {
       <div className="av-container grid items-center gap-10 py-14 md:py-20 lg:grid-cols-[1.1fr_1fr] lg:gap-14 2xl:gap-20 2xl:py-24">
         <div>
           <Link
-            href="/whats-new"
+            href="/claude-code-cursor-guard"
             style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
             className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium"
           >

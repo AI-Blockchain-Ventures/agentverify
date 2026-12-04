@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { pageMetadata } from '@/lib/seo'
+import { ORGANIZATION_LD, breadcrumbLd, jsonLd, pageMetadata } from '@/lib/seo'
 import { CAPABILITY_ADVICE, RATING_COPY, REVIEWED_BADGE_URL, badgeUrl, getMcpServer, mcpSafety } from '@/lib/mcpSafety'
 import { CodeBlock } from '@/components/developers/CodeBlock'
 
@@ -41,8 +41,17 @@ export default function McpServerPage({ params }: { params: { slug: string } }) 
   const advice = s.capabilities.map(c => CAPABILITY_ADVICE[c.id]).filter(Boolean)
   const card = { backgroundColor: 'var(--card)', border: '1px solid var(--border)' }
 
+  const ld = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'TechArticle', headline: `Is ${s.name} safe?`, description: `What the ${s.name} MCP server can access, its Agent Verify rating (${r.label}), and how to use it safely.`, about: ['MCP server security', s.name], dateModified: mcpSafety.generatedAt, url: pageUrl, publisher: ORGANIZATION_LD },
+      breadcrumbLd([['MCP security directory', '/mcp'], [s.name, `/mcp/${s.slug}`]]),
+    ],
+  }
+
   return (
     <main style={{ backgroundColor: 'var(--bg)' }} className="min-h-screen px-4 py-12 md:px-6 md:py-16">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(ld) }} />
       <article className="mx-auto max-w-3xl">
         <nav style={{ color: 'var(--text-muted)' }} className="text-xs"><Link href="/mcp/" className="hover:underline">MCP security directory</Link> / {s.name}</nav>
         <h1 style={{ color: 'var(--text-primary)' }} className="mt-3 break-words text-3xl font-semibold tracking-tight md:text-4xl">Is {s.name} safe?</h1>

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { pageMetadata } from '@/lib/seo'
+import { ORGANIZATION_LD, breadcrumbLd, jsonLd as toJsonLd, pageMetadata } from '@/lib/seo'
 import { CATEGORY_LABELS, PACK_LABELS, SEVERITY_ORDER, SEVERITY_STYLE, checkLibrary, getCheck } from '@/lib/checkLibrary'
 
 export const dynamicParams = false
@@ -39,16 +39,15 @@ export default function CheckPage({ params }: { params: { slug: string } }) {
   const compliance = c.compliance ? ([['OWASP LLM Top 10', c.compliance.owasp], ['NIST AI RMF', c.compliance.nist], ['SOC 2', c.compliance.soc2]] as const).filter(([, v]) => v && v.length) : []
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'TechArticle',
-    headline: `${c.name} (${c.id})`,
-    description: c.whatItDetects,
-    about: 'AI agent security',
-    publisher: { '@type': 'Organization', name: 'AI Blockchain Ventures' },
+    '@graph': [
+      { '@type': 'TechArticle', headline: c.name, alternativeHeadline: c.id, description: c.whatItDetects, about: 'AI agent security', publisher: ORGANIZATION_LD },
+      breadcrumbLd([['Check library', '/checks'], [c.name, `/checks/${c.slug}`]]),
+    ],
   }
 
   return (
     <main style={{ backgroundColor: 'var(--bg)' }} className="min-h-screen px-4 py-12 md:px-6 md:py-16">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: toJsonLd(jsonLd) }} />
       <article className="mx-auto max-w-3xl">
         <nav style={{ color: 'var(--text-muted)' }} className="text-xs" aria-label="Breadcrumb">
           <Link href="/checks" className="hover:underline">Check library</Link> / {CATEGORY_LABELS[c.category] ?? c.category}

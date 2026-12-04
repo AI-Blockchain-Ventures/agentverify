@@ -7,8 +7,9 @@ import { getReports } from '@/lib/scanStore'
 import { groupReportsByAgent, agentGroupSlug } from '@/lib/agentGrouping'
 import { compareReports } from '@/lib/compareReports'
 import { normalizeVerdict, verdictLabel } from '@/lib/verdict'
-import type { StoredReport } from '@/types'
-import { GettingStarted } from './GettingStarted'
+import type { DashboardTab, StoredReport } from '@/types'
+import type { GuardView } from '@/lib/dashboardNav'
+import { StartHere } from './StartHere'
 
 const reportScore = (r: StoredReport) => r.riskScore ?? r.result?.riskScore ?? 0
 const findingsOf = (r: StoredReport) => (Array.isArray(r.findings) ? r.findings : Array.isArray(r.result?.findings) ? r.result.findings : []) as Array<{ severity?: string; title?: string }>
@@ -19,7 +20,7 @@ const findingsOf = (r: StoredReport) => (Array.isArray(r.findings) ? r.findings 
  * from the same reports the Reports tab shows — nothing is a separately-maintained aggregate that
  * could silently drift from what a click-through would reveal.
  */
-export function DashboardOverview({ user, onGoToScan, onGoToAgent }: { user: User; onGoToScan: () => void; onGoToAgent: (slug: string) => void }) {
+export function DashboardOverview({ user, onGoToScan, onGoToAgent, onOpen, isTeamPlan = false }: { user: User; onGoToScan: () => void; onGoToAgent: (slug: string) => void; onOpen: (tab: DashboardTab, view?: GuardView) => void; isTeamPlan?: boolean }) {
   const [reports, setReports] = useState<StoredReport[] | null>(null)
 
   useEffect(() => {
@@ -93,22 +94,18 @@ export function DashboardOverview({ user, onGoToScan, onGoToAgent }: { user: Use
 
   if (reports.length === 0) {
     return (
-      <div style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)' }} className="av-animate-rise rounded-3xl p-8 text-center shadow-2xl shadow-black/5 md:p-12">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[color:var(--accent-purple-text)]">Welcome to Agent Verify</p>
-        <h3 style={{ color: 'var(--text-primary)' }} className="mt-1 text-lg font-semibold">Understand what your AI agents can actually do</h3>
-        <GettingStarted reports={reports} onGoToScan={onGoToScan} variant="hero" />
-        <div className="mt-7 flex flex-col items-center gap-2.5 sm:flex-row sm:justify-center">
-          <button onClick={onGoToScan} className="av-press w-full rounded-2xl bg-[#7C3AED] px-5 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 sm:w-auto">Scan your first agent</button>
-          <Link href="/report/demo" style={{ border: '1px solid var(--border)', color: 'var(--text-primary)' }} className="av-press w-full rounded-2xl bg-[var(--surface)] px-5 py-3 text-sm font-semibold transition-opacity hover:opacity-90 sm:w-auto">Try the demo report</Link>
-        </div>
-        <Link href="/docs" style={{ color: 'var(--text-muted)' }} className="mt-4 inline-block text-xs underline hover:opacity-80">Read the docs</Link>
+      <div className="space-y-4">
+        <StartHere user={user} reports={reports} isTeamPlan={isTeamPlan} onOpen={onOpen} />
+        <p style={{ color: 'var(--text-muted)' }} className="text-center text-xs">
+          Just looking? <Link href="/report/demo" className="underline underline-offset-2 hover:opacity-80">See a sample report</Link> or <Link href="/docs" className="underline underline-offset-2 hover:opacity-80">read the docs</Link>.
+        </p>
       </div>
     )
   }
 
   return (
     <div className="space-y-5">
-      <GettingStarted reports={reports} onGoToScan={onGoToScan} />
+      <StartHere user={user} reports={reports} isTeamPlan={isTeamPlan} onOpen={onOpen} />
       <div className="av-stagger grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[
           ['Agents tracked', stats.totalAgents, 'var(--text-primary)'],

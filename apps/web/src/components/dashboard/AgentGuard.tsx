@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { User } from 'firebase/auth'
+import type { DashboardTab } from '@/types'
 import { apiCall } from '@/lib/v2Api'
+import type { GuardView } from '@/lib/dashboardNav'
 import { CodeBlock } from '@/components/developers/CodeBlock'
 import { CompanyRules } from './CompanyRules'
 import { GuardApprovals } from './GuardApprovals'
@@ -48,7 +50,15 @@ const DECISION_STYLE: Record<GuardEvent['decision'], { label: string; color: str
   asked: { label: 'Asked a person', color: 'var(--accent-purple-text)' },
 }
 
-export function AgentGuard({ user }: { user: User }) {
+/** Agent Guard, in four tabs: Activity (live decisions), Approvals, Company rules, Set up. */
+export function AgentGuard({ user, view = 'activity', onView, onOpen }: { user: User; view?: GuardView; onView?: (v: GuardView) => void; onOpen?: (tab: DashboardTab) => void }) {
+  if (view === 'approvals') return <GuardApprovalsView user={user} />
+  if (view === 'rules') return <div className="mx-auto max-w-5xl"><CompanyRules user={user} /></div>
+  if (view === 'setup') return <GuardSetup onOpen={onOpen} />
+  return <GuardActivity user={user} onView={onView} />
+}
+
+function GuardActivity({ user, onView }: { user: User; onView?: (v: GuardView) => void }) {
   const [data, setData] = useState<GuardData | null>(null)
   const [filter, setFilter] = useState<'' | GuardEvent['decision']>('')
   const [agent, setAgent] = useState('')
@@ -149,14 +159,10 @@ export function AgentGuard({ user }: { user: User }) {
       </div>
 
       {empty ? (
-        <section style={card} className="rounded-3xl p-6">
-          <h2 style={{ color: 'var(--text-primary)' }} className="text-lg font-semibold">Protect your agent while it runs</h2>
-          <p style={{ color: 'var(--text-muted)' }} className="mt-1 text-sm">Scanning catches risks before deploy. Agent Guard stops them at runtime: tools you didn&apos;t allow are blocked, risky ones wait for a human, emails and links can only go where you allow, and anything carrying an API key out is stopped. Every decision shows up here.</p>
-          <div className="mt-4"><CodeBlock code={SETUP} label="Add Agent Guard to your agent" /></div>
-          <p style={{ color: 'var(--text-muted)' }} className="mt-3 text-xs">Works with any JavaScript or TypeScript agent: LangChain.js, the OpenAI Agents SDK, the Claude Agent SDK, or your own tool functions.</p>
-          <h3 style={{ color: 'var(--text-primary)' }} className="mt-6 text-base font-semibold">Guard your team&apos;s AI coding agents</h3>
-          <p style={{ color: 'var(--text-muted)' }} className="mt-1 text-sm">Using Claude Code or Cursor? One command makes every shell command, file read, file edit and MCP tool call go through Agent Verify first. It blocks reading .env files and keys, sending secrets out, deleting whole folders and force-pushing to main, and asks before installs and deploys. Set AGENTVERIFY_API_KEY to see every action here.</p>
-          <div className="mt-4"><CodeBlock code={'npx agentverify@latest protect'} label="Run in your project folder" /></div>
+        <section style={card} className="rounded-3xl p-6 text-center">
+          <h2 style={{ color: 'var(--text-primary)' }} className="text-lg font-semibold">No activity yet</h2>
+          <p style={{ color: 'var(--text-muted)' }} className="mx-auto mt-1 max-w-lg text-sm">Once the guard is set up with your API key, every command, file read, edit and tool call your AI agents make shows up here live, with what was blocked and why.</p>
+          <button onClick={() => onView?.('setup')} className="mt-4 rounded-xl bg-[#7C3AED] px-4 py-2 text-sm font-semibold text-white hover:bg-[#6D28D9]">Set it up</button>
         </section>
       ) : (
         <section style={card} className="rounded-3xl p-5">
@@ -194,7 +200,51 @@ export function AgentGuard({ user }: { user: User }) {
           <p style={{ color: 'var(--text-muted)' }} className="mt-3 text-[11px]">Kept for 30 days. Arguments are masked by the library before they leave your server, and again here.</p>
         </section>
       )}
-      <CompanyRules user={user} />
+    </div>
+  )
+}
+
+const card = { backgroundColor: 'var(--card)', border: '1px solid var(--border)' }
+
+/** Approvals: how they work, then anything waiting and recent answers. */
+function GuardApprovalsView({ user }: { user: User }) {
+  return (
+    <div className="mx-auto max-w-5xl space-y-5">
+      <section style={card} className="rounded-3xl p-5">
+        <h2 style={{ color: 'var(--text-primary)' }} className="text-base font-semibold">Approve or deny from anywhere</h2>
+        <p style={{ color: 'var(--text-muted)' }} className="mt-1 text-sm leading-relaxed">When a rule says a person must decide and nobody is at the computer, the AI agent pauses and the request appears here (and in Slack, if connected). Tap Approve or Deny on any device. If nobody answers in time, it is blocked. Choose when this happens under Company rules → <em>When nobody is watching</em>.</p>
+      </section>
+      <GuardApprovals user={user} />
+      <p style={{ color: 'var(--text-muted)' }} className="text-center text-xs">New requests appear here automatically, and at the top of Activity while they wait.</p>
+    </div>
+  )
+}
+
+/** Set up: Claude Code / Cursor first (one command), then the library for your own agents. */
+function GuardSetup({ onOpen }: { onOpen?: (tab: DashboardTab) => void }) {
+  return (
+    <div className="mx-auto max-w-5xl space-y-5">
+      <section style={card} className="rounded-3xl p-6">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--accent-purple-text)]">Claude Code and Cursor · free</p>
+        <h2 style={{ color: 'var(--text-primary)' }} className="mt-1 text-lg font-semibold">Guard your AI coding agent</h2>
+        <p style={{ color: 'var(--text-muted)' }} className="mt-1 text-sm leading-relaxed">One command makes every shell command, file read, file edit and MCP tool call go through Agent Verify first. It blocks reading .env files and keys, sending secrets out, deleting whole folders and force-pushing to main, and asks before installs and deploys.</p>
+        <ol className="mt-4 space-y-4 text-sm" style={{ color: 'var(--text-secondary)' }}>
+          <li><b style={{ color: 'var(--text-primary)' }}>1. Run this in your project folder</b><div className="mt-2"><CodeBlock code={'npx agentverify@latest protect'} label="Terminal" /></div></li>
+          <li>
+            <b style={{ color: 'var(--text-primary)' }}>2. See every action here</b>
+            <p className="mt-1" style={{ color: 'var(--text-muted)' }}>Create an API key, set it as <code className="font-mono">AGENTVERIFY_API_KEY</code> on your computer, then fully restart Claude Code or Cursor.</p>
+            <button onClick={() => onOpen?.('connect')} className="mt-2 rounded-xl px-3 py-1.5 text-xs font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--text-primary)' }}>Get your API key →</button>
+          </li>
+          <li><b style={{ color: 'var(--text-primary)' }}>3. No account on that computer?</b><p className="mt-1" style={{ color: 'var(--text-muted)' }}>Every decision is also saved on the computer itself. See what was blocked with:</p><div className="mt-2"><CodeBlock code={'npx agentverify@latest log'} label="Terminal" /></div></li>
+        </ol>
+      </section>
+      <section style={card} className="rounded-3xl p-6">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--accent-purple-text)]">Your own agents</p>
+        <h2 style={{ color: 'var(--text-primary)' }} className="mt-1 text-lg font-semibold">Protect your agent while it runs</h2>
+        <p style={{ color: 'var(--text-muted)' }} className="mt-1 text-sm">Tools you didn&apos;t allow are blocked, risky ones wait for a human, emails and links can only go where you allow, and anything carrying an API key out is stopped. Every decision shows up under Activity.</p>
+        <div className="mt-4"><CodeBlock code={SETUP} label="Add Agent Guard to your agent" /></div>
+        <p style={{ color: 'var(--text-muted)' }} className="mt-3 text-xs">Works with any JavaScript or TypeScript agent: LangChain.js, the OpenAI Agents SDK, the Claude Agent SDK, or your own tool functions.</p>
+      </section>
     </div>
   )
 }

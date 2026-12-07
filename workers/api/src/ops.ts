@@ -75,7 +75,10 @@ export interface ErrorReport { source: 'web' | 'api'; message: string; stack?: s
 
 /** Noise we never want to alert on: browser extensions, benign browser warnings, aborted requests. */
 export function isNoise(message: string, stack = ''): boolean {
-  return /chrome-extension:|moz-extension:|safari-extension:|ResizeObserver loop|Script error\.?$|AbortError|The user aborted|Load failed$|NetworkError when attempting|Failed to fetch$/i.test(`${message}\n${stack}`)
+  // `m`: "Script error." etc. must match at the end of a line, not of the whole text (the stack follows the message).
+  // "Script error." is all a browser reveals about an error in another site's script (a browser extension, or the
+  // host's injected tracker): nothing we can fix, so it is never emailed.
+  return /chrome-extension:|moz-extension:|safari-extension:|ResizeObserver loop|^Script error\.?$|AbortError|The user aborted|Load failed$|NetworkError when attempting|Failed to fetch$/im.test(`${message}\n${stack}`)
 }
 
 /** Strips anything after ? or # so tokens in links never reach the error log. */

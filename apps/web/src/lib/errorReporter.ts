@@ -32,7 +32,16 @@ export function reportClientError(error: unknown, where?: string): void {
 /** Catches errors nothing else handled (uncaught exceptions and rejected promises). Returns a cleanup. */
 export function installErrorReporter(): () => void {
   if (!enabled()) return () => {}
-  const onError = (e: ErrorEvent) => reportClientError(e.error ?? e.message)
+  const onError = (e: ErrorEvent) => {
+    if (e.error) return reportClientError(e.error)
+    // No error object: either "Script error." (another site's script — an extension or the host's tracker — whose
+    // details the browser hides; nothing we can fix) or a bare message. Use where it happened as the stack, not
+    // this reporter's own location.
+    if (/^Script error\.?$/i.test(e.message ?? '')) return
+    const err = new Error(e.message || 'Unknown error')
+    err.stack = `${err.message}\n    at ${e.filename || 'unknown script'}:${e.lineno ?? 0}:${e.colno ?? 0}`
+    reportClientError(err)
+  }
   const onRejection = (e: PromiseRejectionEvent) => reportClientError(e.reason, 'unhandled promise')
   window.addEventListener('error', onError)
   window.addEventListener('unhandledrejection', onRejection)

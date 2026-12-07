@@ -45,6 +45,16 @@ test('errors: grouped by fingerprint, admin emailed once, noise and query string
   assert.deepEqual(m.sent[0].body.to, ['owner@example.com'])
   assert.equal(await recordError(env(db), { source: 'web', message: 'ResizeObserver loop completed with undelivered notifications.' }, m.fetch, now), 'ignored')
   assert.equal(isNoise('x', 'at chrome-extension://abc/content.js'), true)
+  // A browser's "Script error." (an error in another site's script) is ignored even when a stack follows it.
+  const layoutStack = 'Error: Script error.\n    at l (https://aimodularity.com/agentverify/_next/static/chunks/app/layout-6a799d7246b6f602.js:1:17290)'
+  assert.equal(isNoise('Script error.', layoutStack), true)
+  assert.equal(await recordError(env(db), { source: 'web', message: 'Script error.', stack: layoutStack, path: '/agentverify/' }, m.fetch, now), 'ignored')
+  assert.equal(m.sent.length, 1, 'no email for Script error.')
+  assert.equal(isNoise('Failed to fetch', 'TypeError: Failed to fetch\n    at x (a.js:1:1)'), true)
+  // Real errors that merely mention these words are still reported.
+  assert.equal(isNoise('Script error. in checkout', 'at pay (a.js:1:1)'), false)
+  assert.equal(isNoise("Cannot read properties of undefined (reading 'plan')", layoutStack), false)
+  assert.equal(isNoise('Failed to fetch user profile: 500', 'at load (a.js:1:1)'), false)
   assert.equal(safePath('/a?b=1'), '/a')
 })
 

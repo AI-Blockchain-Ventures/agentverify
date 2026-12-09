@@ -24,7 +24,7 @@ import { activityScope, listGuardEvents, storeGuardEvents } from './guardEvents'
 import { getGuardPolicy, putGuardPolicy } from './guardPolicy'
 import { createApproval, decideApproval, getApproval, listApprovals } from './guardApprovals'
 import { agentBadge, deleteAgentProfile, listAgentProfiles, publicAgentProfile, saveAgentProfile, type ReportLoader } from './agentProfiles'
-import { createTarget, deleteTarget, listRedteam, processRedteamTick, setSchedule, startRun, verifyTarget } from './redteam'
+import { cliCheck, createTarget, deleteTarget, listRedteam, processRedteamTick, saveCliRun, setSchedule, startRun, verifyTarget } from './redteam'
 import { finishSlackOauth, handleSlackCommand, linkSlackTeam, slackInstallUrl, type SlackEnv } from './slack'
 import { createConnection, deleteConnection, handleVcsWebhook, listConnections, type VcsEnv } from './vcs'
 import { addMember as addTeamMember, getTeam, removeMember as removeTeamMember } from './team'
@@ -519,6 +519,16 @@ async function routeRequest(request: Request, env: WorkerEnv, ctx?: ExecutionCon
         return json(res.body, res.status)
       }
       return json({ error: 'Not found' }, 404)
+    }
+    if ((url.pathname === '/v1/redteam/cli-check' || url.pathname === '/v1/redteam/cli-runs') && request.method === 'POST') {
+      // "agentverify attack" on the user's computer: signed in with an API key (or a dashboard session).
+      const principal = await authenticateRequest(request, env)
+      if (!principal || (principal.type !== 'USER' && principal.type !== 'API_KEY')) return unauthorized()
+      if (!env.BILLING_DB) return json({ error: 'Not available' }, 503)
+      if (isRateLimited(`redteam-cli:${principal.uid}`, 120, 60 * 60 * 1000)) return json({ error: 'Too many attempts' }, 429)
+      const body = await request.json().catch(() => ({})) as Record<string, unknown>
+      const res = url.pathname.endsWith('/cli-check') ? await cliCheck(env.BILLING_DB, principal.uid, body) : await saveCliRun(env, principal.uid, body)
+      return json(res.body, res.status)
     }
     if (url.pathname === '/v1/redteam' || url.pathname.startsWith('/v1/redteam/')) {
       const principal = await authenticateRequest(request, env)

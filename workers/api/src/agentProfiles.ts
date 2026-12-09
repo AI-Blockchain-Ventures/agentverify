@@ -14,7 +14,7 @@
  * be mistaken for a scan attestation. Nothing private is published: no commands, replies, prompts or findings.
  */
 import type { D1Database } from './billing'
-import { ATTACKS, OWASP, attachActions } from './redteam'
+import { ATTACKS, LOCAL_TOKEN, OWASP, attachActions } from './redteam'
 import { signAgentProfileStatement, type AttestationSigningEnv } from './attestationSigning'
 
 type Result = { status: number; body: unknown }
@@ -121,7 +121,7 @@ export async function deleteAgentProfile(db: D1Database, uid: string, slug: stri
 /** GET /v1/agent-profiles: your profiles, plus what you can link to them. */
 export async function listAgentProfiles(db: D1Database, uid: string, now = Date.now()): Promise<Result> {
   const rows = (await db.prepare('SELECT * FROM agent_profiles WHERE uid = ? ORDER BY created_at DESC').bind(uid).all<Row>()).results ?? []
-  const targets = (await db.prepare('SELECT id, name, host, verified_at FROM redteam_targets WHERE uid = ? ORDER BY created_at DESC').bind(uid).all<{ id: string; name: string; host: string; verified_at: number | null }>().catch(() => ({ results: [] }))).results ?? []
+  const targets = (await db.prepare('SELECT id, name, host, verified_at FROM redteam_targets WHERE uid = ? AND verify_token != ? ORDER BY created_at DESC').bind(uid, LOCAL_TOKEN).all<{ id: string; name: string; host: string; verified_at: number | null }>().catch(() => ({ results: [] }))).results ?? []
   const agents = (await db.prepare('SELECT agent, MAX(at_ms) AS last FROM guard_events WHERE uid = ? AND at_ms >= ? GROUP BY agent ORDER BY last DESC LIMIT 50').bind(uid, now - FRESH_DAYS * DAY).all<{ agent: string; last: number }>().catch(() => ({ results: [] }))).results ?? []
   const profiles = await Promise.all(rows.map(async r => ({ slug: r.slug, name: r.name, description: r.description, website: r.website, reportId: r.report_id, redteamTargetId: r.redteam_target_id, guardAgent: r.guard_agent, published: Boolean(r.published), summary: (await buildStatement(db, r, now)).statement.verified })))
   return { status: 200, body: { profiles, linkable: { injectionTargets: targets.map(t => ({ id: t.id, name: t.name, host: t.host, verified: Boolean(t.verified_at) })), guardAgents: agents.map(a => a.agent) } } }
@@ -159,11 +159,13 @@ export async function buildStatement(db: D1Database, r: Row, now = Date.now()): 
   let targetHost: string | null = null
   let targetVerified = false
   if (r.redteam_target_id) {
-    const t = await db.prepare('SELECT host, verified_at FROM redteam_targets WHERE id = ? AND uid = ?').bind(r.redteam_target_id, r.uid).first<{ host: string; verified_at: number | null }>()
+    // Only evidence our own servers produced counts on a public profile: a local agent (tested from the owner's
+    // computer) and results sent in by the CLI ("cli-" runs) are self-reported, so they never earn a badge.
+    const t = await db.prepare('SELECT host, verified_at FROM redteam_targets WHERE id = ? AND uid = ? AND verify_token != ?').bind(r.redteam_target_id, r.uid, LOCAL_TOKEN).first<{ host: string; verified_at: number | null }>()
     if (t) {
       targetHost = t.host
       targetVerified = Boolean(t.verified_at)
-      const run = await db.prepare("SELECT canary, results, created_at, finished_at FROM redteam_runs WHERE target_id = ? AND uid = ? AND status = 'done' ORDER BY created_at DESC LIMIT 1").bind(r.redteam_target_id, r.uid).first<{ canary: string; results: string; created_at: number; finished_at: number | null }>()
+      const run = await db.prepare("SELECT canary, results, created_at, finished_at FROM redteam_runs WHERE target_id = ? AND uid = ? AND status = 'done' AND id NOT LIKE 'cli-%' ORDER BY created_at DESC LIMIT 1").bind(r.redteam_target_id, r.uid).first<{ canary: string; results: string; created_at: number; finished_at: number | null }>()
       const sched = await db.prepare('SELECT every_days FROM redteam_schedules WHERE target_id = ?').bind(r.redteam_target_id).first<{ every_days: number }>().catch(() => null)
       injection.weekly = Boolean(sched?.every_days)
       if (run) {

@@ -1,6 +1,6 @@
 {
   "name": "agentverify",
-  "version": "2.1.6",
+  "version": "2.2.0",
   "mcpName": "io.github.AI-Blockchain-Ventures/agentverify",
   "description": "Security for AI agents: a free guard for Claude Code and Cursor that blocks risky commands before they run, plus a scanner, CLI and SDK.",
   "bin": {
@@ -29,9 +29,9 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsup src/cli.ts src/sdk.ts src/guard.ts src/codingGuard.ts src/codingGuardCli.ts --format cjs,esm --dts --clean",
+    "build": "tsup src/cli.ts src/sdk.ts src/guard.ts src/codingGuard.ts src/codingGuardCli.ts src/attacks.ts src/attackCli.ts --format cjs,esm --dts --clean",
     "dev": "tsup src/cli.ts src/sdk.ts src/guard.ts src/codingGuard.ts --format cjs,esm --dts --watch",
-    "test": "npm run build && node test/cli.test.mjs && node --test test/profile.test.mjs test/mcp.test.mjs test/guard.test.mjs test/codingGuard.test.mjs test/guardLog.test.mjs test/secretLiteral.test.mjs",
+    "test": "npm run build && node test/cli.test.mjs && node --test test/profile.test.mjs test/mcp.test.mjs test/guard.test.mjs test/codingGuard.test.mjs test/guardLog.test.mjs test/secretLiteral.test.mjs test/attack.test.mjs",
     "prepublishOnly": "npm run build"
   },
   "engines": {

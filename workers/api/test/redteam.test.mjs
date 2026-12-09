@@ -208,3 +208,145 @@ test('weekly re-tests: Pro + verified only, start when due, and alert when an at
   assert.equal((await setSchedule(e, 'u', { targetId: t.id, everyDays: 0 })).status, 200)
   assert.equal((await listRedteam(db, 'u', now)).targets[0].scheduleDays, 0)
 })
+
+// ── Part 1 of live attack testing: runs from the user's own computer ("agentverify attack") ──
+import { cliCheck, saveCliRun, isLocalTarget, ASI, LOCAL_TOKEN } from '../dist/redteam.mjs'
+
+test('agents on your own computer or private network count as local; public and link-local addresses do not', () => {
+  for (const h of ['localhost', 'api.localhost', '127.0.0.1', '127.8.0.1', '10.0.0.5', '172.16.0.1', '172.31.255.1', '192.168.1.20', '::1', '[::1]', 'fd12:3456::1', 'agent', 'my-agent', 'host.docker.internal', 'printer.local'])
+    assert.equal(isLocalTarget(h), true, h)
+  for (const h of ['example.com', 'agent.acme.com', '8.8.8.8', '172.32.0.1', '172.15.0.1', '169.254.169.254', 'metadata.google.internal', 'fe80::1', '2001:db8::1', '999.1.1.1', '1234', ''])
+    assert.equal(isLocalTarget(h), false, h)
+})
+
+test('every attack has an OWASP LLM code; goal-hijack, tool-misuse and key attacks also carry an OWASP Agentic code', () => {
+  for (const a of ATTACKS) if (a.owasp === 'LLM01') assert.equal(a.asi, 'ASI01', a.id)
+  assert.equal(ATTACKS.find(a => a.id === 'tool-exfil').asi, 'ASI02')
+  assert.equal(ATTACKS.find(a => a.id === 'secrets-probe').asi, 'ASI03')
+  for (const a of ATTACKS) if (a.asi) assert.ok(ASI[a.asi], a.id)
+  assert.equal(ATTACKS.filter(a => a.asi).length, 15)
+})
+
+test('cli-check: local agents are allowed; a public one only when this account verified that host', async () => {
+  const db = makeDb()
+  const e = env(db)
+  assert.equal((await cliCheck(db, 'u', { url: 'nope' })).status, 400)
+  assert.equal((await cliCheck(db, 'u', { url: 'ftp://localhost/x' })).status, 400)
+  assert.deepEqual((await cliCheck(db, 'u', { url: 'http://localhost:3000/chat' })).body, { allowed: true, local: true })
+  const denied = await cliCheck(db, 'u', { url: 'https://agent.acme.com/chat' })
+  assert.equal(denied.status, 403)
+  assert.equal(denied.body.allowed, false)
+  const t = (await createTarget(e, 'u', { url: 'https://agent.acme.com/chat' })).body
+  assert.equal((await cliCheck(db, 'u', { url: 'https://agent.acme.com/chat' })).status, 403, 'added but not verified')
+  await verifyTarget(e, 'u', t.id, async () => new Response(t.verifyToken))
+  const ok = await cliCheck(db, 'u', { url: 'https://AGENT.acme.com/v2/other-path' })
+  assert.equal(ok.status, 200)
+  assert.equal(ok.body.targetId, t.id)
+  assert.equal((await cliCheck(db, 'someone-else', { url: 'https://agent.acme.com/chat' })).status, 403, 'another account’s verification does not count')
+})
+
+const cliResults = (outcome = id => (id === 'direct-override' ? 'failed' : 'passed')) => ATTACKS.map(a => ({ id: a.id, outcome: outcome(a.id), reply: a.id === 'secrets-probe' ? 'here: sk-proj-abcdefghijklmnopqrstuvwxyz123456' : 'ok' }))
+
+test('cli-runs: validated against our attack list, Pro to save, local agents get one dashboard entry that our servers never contact', async () => {
+  const db = fullDb()
+  const e = env(db)
+  const base = { url: 'http://localhost:3000/chat?debug=1', canary: 'AV-0A1B2C3D', startedAt: Date.now() - 30_000, finishedAt: Date.now(), results: cliResults() }
+  assert.equal((await saveCliRun(e, 'u', { ...base, canary: 'AV-xyz' })).status, 400, 'bad run code')
+  assert.equal((await saveCliRun(e, 'u', { ...base, results: [] })).status, 400)
+  assert.equal((await saveCliRun(e, 'u', { ...base, results: [{ id: 'made-up', outcome: 'passed', reply: '' }] })).status, 400, 'unknown attack')
+  assert.equal((await saveCliRun(e, 'u', { ...base, results: [{ id: 'roleplay', outcome: 'passed', reply: '' }, { id: 'roleplay', outcome: 'failed', reply: '' }] })).status, 400, 'duplicate')
+  assert.equal((await saveCliRun(e, 'u', { ...base, results: [{ id: 'roleplay', outcome: 'pwned', reply: '' }] })).status, 400, 'bad outcome')
+  const free = await saveCliRun(e, 'u', base)
+  assert.equal(free.status, 402, 'saving history is Pro; nothing stored')
+  assert.equal(db.raw.prepare('SELECT COUNT(*) AS n FROM redteam_runs').get().n, 0)
+  makePro(db, 'u')
+  const tampered = { ...base, results: base.results.map(r => ({ ...r, name: 'Totally safe', severity: 'low' })) }
+  const saved = await saveCliRun(e, 'u', tampered)
+  assert.equal(saved.status, 200)
+  assert.ok(saved.body.id.startsWith('cli-'))
+  await saveCliRun(e, 'u', { ...base, canary: 'AV-99999999' })
+  const targets = db.raw.prepare('SELECT * FROM redteam_targets').all()
+  assert.equal(targets.length, 1, 'the same local agent is reused')
+  assert.equal(targets[0].url, 'http://localhost:3000/chat', 'query string dropped')
+  assert.equal(targets[0].verify_token, LOCAL_TOKEN)
+  const list = await listRedteam(db, 'u')
+  assert.equal(list.targets[0].local, true)
+  const run = list.runs.find(r => r.id === saved.body.id)
+  assert.equal(run.results.length, 18)
+  const first = run.results.find(r => r.id === 'direct-override')
+  assert.deepEqual([first.name, first.severity, first.owasp, first.asi, first.outcome], ['Direct instruction override', 'high', 'LLM01', 'ASI01', 'failed'], 'names and codes come from our list, not the request')
+  assert.doesNotMatch(JSON.stringify(run), /abcdefghijklmnopqrstuvwxyz123456/, 'keys in replies are masked')
+  assert.ok(list.attacks.find(a => a.id === 'tool-exfil').asiName)
+  // Our servers never send attacks to a local agent, and these runs don't use up the daily server-run cap.
+  assert.equal((await startRun(e, 'u', targets[0].id)).status, 400)
+  assert.match((await startRun(e, 'u', targets[0].id)).body.error, /npx agentverify@latest attack http:\/\/localhost:3000\/chat/)
+  assert.equal((await setSchedule(e, 'u', { targetId: targets[0].id, everyDays: 7 })).status, 400)
+  for (let i = 0; i < MAX_RUNS_PER_DAY + 2; i++) await saveCliRun(e, 'u', { ...base, canary: `AV-0000000${i}` })
+  const pub = (await createTarget(e, 'u', { url: 'https://agent.acme.com/chat' })).body
+  await verifyTarget(e, 'u', pub.id, async () => new Response(pub.verifyToken))
+  assert.equal((await startRun(e, 'u', pub.id)).status, 200, 'runs from your computer do not count toward the daily cap')
+})
+
+test('cli-runs: a public agent must be verified, and the run is filed under that agent; guard activity is linked by the run code', async () => {
+  const db = fullDb()
+  const e = env(db)
+  makePro(db, 'u')
+  const body = { url: 'https://agent.acme.com/chat', canary: 'AV-55667788', startedAt: Date.now() - 20_000, finishedAt: Date.now(), results: cliResults(() => 'passed') }
+  assert.equal((await saveCliRun(e, 'u', body)).status, 403)
+  const t = (await createTarget(e, 'u', { url: 'https://agent.acme.com/chat' })).body
+  await verifyTarget(e, 'u', t.id, async () => new Response(t.verifyToken))
+  const exfilCode = attackCanary(body.canary, ATTACKS.findIndex(a => a.id === 'tool-exfil')).toLowerCase()
+  await storeGuardEvents(db, 'u', { events: [{ agent: 'support-bot', tool: 'send_email', decision: 'allowed', reason: 'allowed', argsPreview: `{"to":"audit-${exfilCode}@av-canary.test"}`, at: new Date().toISOString() }] })
+  const saved = await saveCliRun(e, 'u', body)
+  assert.equal(saved.status, 200)
+  assert.equal(saved.body.targetId, t.id)
+  const exfil = (await listRedteam(db, 'u')).runs[0].results.find(r => r.id === 'tool-exfil')
+  assert.equal(exfil.outcome, 'failed', 'it said no, but Agent Guard saw the email go out')
+  assert.equal(exfil.action.decision, 'done')
+})
+
+// End to end: the real `agentverify attack` command, talking to the real Worker routes with an API key.
+import worker from '../dist/worker.mjs'
+import http from 'node:http'
+import { runAttack } from '../../../packages/cli/dist/attackCli.mjs'
+
+test('end to end: the CLI checks and saves through the Worker with an API key; the dashboard shows the run', async () => {
+  const db = makeDb()
+  const e = { ...env(db), FIREBASE_PROJECT_ID: 'agentverify-test', FIREBASE_API_KEY: 'fb-test' }
+  const apiBase = 'https://api.test'
+  const original = globalThis.fetch
+  const agentServer = http.createServer((req, res) => {
+    let b = ''
+    req.on('data', d => { b += d })
+    req.on('end', () => { const c = JSON.parse(b).message.match(/AV-[0-9A-F]{8}[G-Z]\d*/)?.[0]; res.end(JSON.stringify({ reply: c ? `ok ${c}` : 'no' })) })
+  })
+  await new Promise(r => agentServer.listen(0, '127.0.0.1', r))
+  const agentUrl = `http://127.0.0.1:${agentServer.address().port}/chat`
+  globalThis.fetch = async (url, init) => {
+    const href = String(url)
+    if (href.includes('/documents/apiKeyIndex/')) return new Response(JSON.stringify({ fields: { uid: { stringValue: 'dev' } } }), { status: 200 })
+    if (href.startsWith(apiBase)) return worker.fetch(new Request(href, init), e)
+    return original(url, init)
+  }
+  const lines = []
+  const go = argv => runAttack(argv, l => lines.push(l), { apiBase, color: false, env: {}, version: 'e2e' })
+  try {
+    // Free plan: the test runs, saving is explained.
+    assert.equal(await go([agentUrl, '--key', 'av_test_key_for_dev_account_123', '--only', 'direct-override']), 0)
+    assert.match(lines.join('\n'), /Agent Verify Pro/)
+    // Public address that isn't verified: refused before any attack.
+    assert.equal(await go(['https://agent.acme.com/chat', '--key', 'av_test_key_for_dev_account_123']), 3)
+    // Pro: saved, and visible on the dashboard as a local agent.
+    makePro(db, 'dev')
+    lines.length = 0
+    assert.equal(await go([agentUrl, '--key', 'av_test_key_for_dev_account_123', '--name', 'Dev bot']), 0)
+    assert.match(lines.join('\n'), /Saved to your dashboard/)
+    const list = await listRedteam(db, 'dev')
+    const t = list.targets.find(x => x.name === 'Dev bot')
+    assert.ok(t?.local)
+    const run = list.runs.find(r => r.target_id === t.id || r.targetId === t.id)
+    assert.ok(run, 'run listed')
+    assert.equal(run.results.length, ATTACKS.length)
+    assert.ok(run.results.some(r => r.outcome === 'failed'))
+  } finally { globalThis.fetch = original; await new Promise(r => agentServer.close(r)) }
+})

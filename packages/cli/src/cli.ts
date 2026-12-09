@@ -6,9 +6,10 @@ import { scan } from './sdk'
 import type { ScanResult } from './types'
 import { runMcpServer } from './mcp'
 import { runHook, runLog, runProtect } from './codingGuardCli'
+import { runAttack } from './attackCli'
 import { PackageError, SUPPORTED_ASSESSMENT_SCHEMA, SUPPORTED_PROFILES, buildPackage, displayPath, formatAssessment, postProfile, safeText, serializeRequest } from './profile'
 
-const VERSION = '2.1.6'
+const VERSION = '2.2.0'
 const API_URL = process.env.AGENTVERIFY_API_URL ?? 'https://agentverify-api.agentverify.workers.dev/v1/scan'
 const A2SPA_DOCS_URL = 'https://aimodularity.com/A2SPA/docs'
 
@@ -139,6 +140,7 @@ ${c.bold}Usage:${c.reset}
   agentverify mcp
   agentverify protect [claude-code|cursor] [--global]
   agentverify log [--all] [-n <number>] [--json]
+  agentverify attack <url> [--body <json>] [--reply <path>] [-H "Name: value"] [--ci]
 
 ${c.bold}Commands:${c.reset}
   scan          Scan agent files in a directory or a single file
@@ -150,6 +152,9 @@ ${c.bold}Commands:${c.reset}
                 and deploys). Team rules: .agentverify/policy.json
   log           Show what the guard blocked or asked about on this computer, newest
                 first (--all includes allowed actions). Saved locally; no account needed
+  attack        Send prompt-injection and data-leak attacks to your own agent's chat
+                endpoint and see which ones it falls for. Agents on this computer
+                (localhost) need no setup. Run agentverify attack --help for options
   hook          Used by protect: the check Claude Code or Cursor calls before each action
 
 ${c.bold}Options:${c.reset}
@@ -580,6 +585,7 @@ async function main() {
   if (first === 'hook') process.exit(await runHook(process.argv[3]))
   if (first === 'protect') process.exit(await runProtect(process.argv.slice(3), VERSION, write))
   if (first === 'log') process.exit(runLog(process.argv.slice(3), write))
+  if (first === 'attack') process.exit(await runAttack(process.argv.slice(3), write, { version: VERSION }))
 
   const args = parseArgs(process.argv)
 

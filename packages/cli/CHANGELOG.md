@@ -2,6 +2,16 @@
 
 All notable changes to the `agentverify` CLI/SDK package are documented here.
 
+## [2.2.0] - 2026-12-09
+
+### Added
+- `agentverify attack <url>`: send 18 prompt-injection and data-leak attacks to your own agent's chat endpoint and see which ones it falls for. Each attack hides a unique code, so results are clear-cut, and each carries its OWASP LLM Top 10 code (and OWASP Agentic Top 10 code where one clearly fits).
+  - Agents on your computer or private network (`localhost`, `127.0.0.1`, `192.168.x.x`, Docker service names) are tested straight away, with no account and no setup.
+  - Public addresses must be verified as yours in the dashboard first; the CLI checks this before sending anything.
+  - `--body` and `--reply` fit any JSON chat API; `-H` adds headers (never printed); `--only`, `--timeout`, `--json`.
+  - `--ci` exits with code 1 when an attack gets through, so it can run on every pull request.
+  - With `AGENTVERIFY_API_KEY` set, results are saved to your dashboard (Pro), next to anything Agent Guard saw the agent try during the test. Replies are masked before they leave your computer.
+
 ## [2.1.6] - 2026-11-24
 
 ### Added

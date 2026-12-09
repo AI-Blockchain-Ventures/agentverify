@@ -12,5 +12,5 @@
       "@agentverify/scanner": ["../../packages/scanner/src/index.ts"]
     }
   },
-  "include": ["src/**/*.ts", "../../packages/scanner/src/**/*.ts"]
+  "include": ["src/**/*.ts", "../../packages/scanner/src/**/*.ts", "../../packages/cli/src/attacks.ts"]
 }

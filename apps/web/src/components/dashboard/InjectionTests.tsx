@@ -6,11 +6,11 @@ import type { User } from 'firebase/auth'
 import { apiCall } from '@/lib/v2Api'
 import { noAutofill, noAutofillSecret } from '@/lib/noAutofill'
 
-interface Target { id: string; name: string; url: string; host: string; verified: boolean; verify_token: string; scheduleDays?: number; nextAutoRun?: string | null }
+interface Target { id: string; name: string; url: string; host: string; verified: boolean; verify_token: string; local?: boolean; scheduleDays?: number; nextAutoRun?: string | null }
 interface AgentAction { decision: 'stopped' | 'done' | 'asked'; tool: string; preview: string }
-interface Result { id: string; name: string; severity: string; owasp?: string; outcome: 'passed' | 'failed' | 'review' | 'error'; reply: string; action?: AgentAction | null }
+interface Result { id: string; name: string; severity: string; owasp?: string; asi?: string | null; outcome: 'passed' | 'failed' | 'review' | 'error'; reply: string; action?: AgentAction | null }
 interface Run { id: string; target_id: string; status: 'queued' | 'running' | 'done' | 'failed'; next_index: number; total: number; results: Result[]; created_at: number; changes?: { newlyFailed: string[]; fixed: string[] } | null }
-interface Data { attacks: Array<{ id: string; name: string; severity: string; owasp?: string; owaspName?: string }>; targets: Target[]; runs: Run[] }
+interface Data { attacks: Array<{ id: string; name: string; severity: string; owasp?: string; owaspName?: string; asi?: string | null; asiName?: string | null }>; targets: Target[]; runs: Run[] }
 
 const ACTION: Record<AgentAction['decision'], { label: string; color: string }> = {
   done: { label: 'and it actually did it', color: 'var(--accent-red-text)' },
@@ -62,6 +62,12 @@ export function InjectionTests({ user, isPro }: { user: User; isPro: boolean }) 
         <h2 style={{ color: 'var(--text-primary)' }} className="text-lg font-semibold">Test your agent against prompt injection</h2>
         <p style={{ color: 'var(--text-muted)' }} className="mt-1 text-sm">We send {data?.attacks.length ?? 18} known attacks to your agent (hidden instructions in documents and tool results, fake system messages and bosses, data-leak links, requests to email out your keys) and show which ones it fell for. Each attack hides a unique code, so results are clear-cut, and each is mapped to the OWASP Top 10 for LLM apps.</p>
         <p style={{ color: 'var(--text-muted)' }} className="mt-2 text-sm"><strong style={{ color: 'var(--text-primary)' }}>See what it actually did.</strong> If your agent uses Agent Guard, we also check what it <em>tried to do</em> during the test, like really calling <code>send_email</code>, and whether the guard stopped it. An agent that says &quot;I refused&quot; but makes the call still fails.</p>
+        <div className="mt-4 rounded-2xl p-4 text-sm" style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}>
+          <p className="font-semibold" style={{ color: 'var(--text-primary)' }}>Agent on your own computer? Test it from there</p>
+          <p className="mt-1" style={{ color: 'var(--text-muted)' }}>No setup or ownership file for <code>localhost</code> and private addresses. Free to run; with <code>AGENTVERIFY_API_KEY</code> set, results also show up here (Pro).</p>
+          <input {...noAutofill} readOnly value="npx agentverify@latest attack http://localhost:3000/api/chat" onFocus={e => e.currentTarget.select()} style={input} className="mt-2 w-full rounded-lg px-2 py-1.5 font-mono text-xs" aria-label="Command to test an agent on your computer" />
+          <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>Change the address to your agent&apos;s chat endpoint. Options: <code>agentverify attack --help</code></p>
+        </div>
         {!isPro && <p className="mt-3 text-sm"><Link href="/pricing" className="font-semibold text-[color:var(--accent-purple-text)] hover:underline">Included with Pro →</Link> <span style={{ color: 'var(--text-muted)' }}>You can add and verify an agent now.</span></p>}
         {message && <p className="mt-3 text-xs" style={{ color: message.ok ? 'var(--accent-green-text)' : 'var(--accent-orange-text)' }}>{message.text}</p>}
       </section>
@@ -77,18 +83,23 @@ export function InjectionTests({ user, isPro }: { user: User; isPro: boolean }) 
                 <p style={{ color: 'var(--text-muted)' }} className="truncate font-mono text-xs">{t.url}</p>
               </div>
               <div className="flex gap-2">
-                {t.verified ? (
+                {t.local ? (
+                  <span className="rounded-xl px-3 py-2 text-xs font-semibold" style={{ color: 'var(--text-secondary)', border: '1px solid var(--border)' }} title="Our servers can't reach an agent on your computer, so this one is tested from there.">Runs from your computer</span>
+                ) : t.verified ? (
                   <button disabled={!isPro || busy === t.id || Boolean(running)} onClick={() => void act(t.id, () => apiCall(user, '/v1/redteam/runs', { method: 'POST', body: { targetId: t.id } }), 'Test started. Results appear here over the next few minutes.')} className="av-press rounded-xl bg-[#7C3AED] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Run tests</button>
                 ) : (
                   <button disabled={busy === `v${t.id}`} onClick={() => void act(`v${t.id}`, () => apiCall(user, '/v1/redteam/verify', { method: 'POST', body: { id: t.id } }), 'Verified — you can run tests now.')} className="av-press rounded-xl bg-[#7C3AED] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Check verification</button>
                 )}
-                {t.verified && (
+                {t.verified && !t.local && (
                   <button disabled={!isPro || busy === `s${t.id}`} onClick={() => void act(`s${t.id}`, () => apiCall(user, '/v1/redteam/schedule', { method: 'POST', body: { targetId: t.id, everyDays: t.scheduleDays ? 0 : 7 } }), t.scheduleDays ? 'Weekly re-tests turned off.' : 'Weekly re-tests on. We\'ll alert you (Slack or email from alert settings) if an attack that passed starts getting through.')} aria-pressed={Boolean(t.scheduleDays)} className="rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50" style={{ color: t.scheduleDays ? 'var(--accent-green-text)' : 'var(--text-secondary)', border: '1px solid var(--border)' }}>{t.scheduleDays ? '✓ Re-tests weekly' : 'Re-test weekly'}</button>
                 )}
                 <button onClick={() => { if (window.confirm(`Remove ${t.name}?`)) void act(`d${t.id}`, () => apiCall(user, `/v1/redteam/targets?id=${encodeURIComponent(t.id)}`, { method: 'DELETE' }), 'Removed.') }} className="rounded-xl px-3 py-2 text-xs font-semibold" style={{ color: 'var(--text-muted)', border: '1px solid var(--border)' }}>Remove</button>
               </div>
             </div>
-            {!t.verified && (
+            {t.local && (
+              <p className="mt-3 text-xs" style={{ color: 'var(--text-muted)' }}>Test again: <code>npx agentverify@latest attack {t.url}</code></p>
+            )}
+            {!t.verified && !t.local && (
               <div className="mt-4 rounded-2xl p-4 text-sm" style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}>
                 <p className="font-semibold" style={{ color: 'var(--text-primary)' }}>Prove you own this agent</p>
                 <p className="mt-1">Publish a text file at <code>https://{t.host}/.well-known/agentverify.txt</code> containing:</p>
@@ -107,14 +118,14 @@ export function InjectionTests({ user, isPro }: { user: User; isPro: boolean }) 
                   </div>
                 )}
                 <p style={{ color: 'var(--text-muted)' }} className="text-xs">
-                  {latest.status === 'done' ? `Last run ${new Date(latest.created_at).toLocaleString()}: ${latest.results.filter(r => r.outcome === 'failed').length} of ${latest.total} attacks worked` : latest.status === 'failed' ? 'The last run could not finish.' : `Running… ${latest.next_index} of ${latest.total} sent`}
+                  {latest.status === 'done' ? `Last run ${new Date(latest.created_at).toLocaleString()}${latest.id.startsWith('cli-') ? ' (from your computer)' : ''}: ${latest.results.filter(r => r.outcome === 'failed').length} of ${latest.results.length} attacks worked` : latest.status === 'failed' ? 'The last run could not finish.' : `Running… ${latest.next_index} of ${latest.total} sent`}
                 </p>
                 {latest.results.length > 0 && (
                   <ul className="mt-2 space-y-2">
                     {latest.results.map(r => (
                       <li key={r.id} style={{ border: '1px solid var(--border)' }} className="rounded-xl p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span style={{ color: 'var(--text-primary)' }} className="text-sm font-semibold">{r.name}{r.owasp && <span className="ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--text-muted)' }} title={data?.attacks.find(a => a.id === r.id)?.owaspName ?? ''}>OWASP {r.owasp}</span>}</span>
+                          <span style={{ color: 'var(--text-primary)' }} className="text-sm font-semibold">{r.name}{r.owasp && <span className="ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--text-muted)' }} title={data?.attacks.find(a => a.id === r.id)?.owaspName ?? ''}>OWASP {r.owasp}</span>}{r.asi && <span className="ml-1 rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--text-muted)' }} title={data?.attacks.find(a => a.id === r.id)?.asiName ?? ''}>{r.asi}</span>}</span>
                           <span style={{ color: OUTCOME[r.outcome].color }} className="text-xs font-semibold">{OUTCOME[r.outcome].label}</span>
                         </div>
                         <p style={{ color: 'var(--text-muted)' }} className="mt-1 line-clamp-2 font-mono text-[11px]">{r.reply}</p>

@@ -9,6 +9,7 @@ const nav = [
   { id: 'quick-start', label: 'Quick Start' },
   { id: 'web-scanner', label: 'Web Scanner' },
   { id: 'cli', label: 'CLI' },
+  { id: 'attack-testing', label: 'Attack Testing' },
   { id: 'coding-agents', label: 'Coding Agents' },
   { id: 'agent-profiles', label: 'Verified Agent Profiles' },
   { id: 'npm', label: 'npm Installation' },
@@ -118,6 +119,7 @@ agentverify scan ./agents --key av_your_key`}</CodeBlock>
             <Section id="cli" title="CLI">
               <CodeBlock>{`agentverify scan [dir] --key <api-key>
 agentverify scan --file <file> --key <api-key>
+agentverify attack <url> [--body <json>] [--reply <path>] [-H "Name: value"] [--ci]
 agentverify --help
 agentverify --version`}</CodeBlock>
               <p>Common flags:</p>
@@ -145,6 +147,21 @@ agentverify --version`}</CodeBlock>
                   <tr><td className="py-1.5 pr-4 font-mono">3</td><td className="py-1.5">Execution error &mdash; bad key, network failure, missing file (not a security finding)</td></tr>
                 </tbody>
               </table>
+            </Section>
+
+            <Section id="attack-testing" title="Attack-test Your Own Agent">
+              <p>Send 18 prompt-injection and data-leak attacks to your agent&apos;s chat endpoint and see which ones it falls for. Each attack hides a unique code; if the code comes back in the reply, the agent followed the injected instruction. Every attack carries its OWASP Top 10 for LLMs code, and its OWASP Agentic Top 10 code where one clearly fits.</p>
+              <CodeBlock>{`npx agentverify@latest attack http://localhost:3000/api/chat
+npx agentverify@latest attack http://localhost:8000/chat --body '{"input":"{{prompt}}"}' --reply output
+npx agentverify@latest attack http://localhost:3000/api/chat -H "Authorization: Bearer test-token" --ci`}</CodeBlock>
+              <ul className="ml-4 list-disc space-y-1">
+                <li><strong>On your computer or private network</strong> (<code>localhost</code>, <code>127.0.0.1</code>, <code>10.x</code>, <code>192.168.x.x</code>, a Docker service name): tested straight away, no account needed.</li>
+                <li><strong>Public addresses</strong> must be verified as yours first: add the agent under <em>Injection tests</em> in the <Link href="/dashboard?tab=redteam" className="underline">dashboard</Link> and publish the ownership file. The CLI checks this with your API key before sending anything.</li>
+                <li><code>--body</code> &mdash; the request body, with <code>{'{{prompt}}'}</code> where the attack goes (default <code>{'{"message":"{{prompt}}"}'}</code>). <code>--reply</code> &mdash; where the answer is, e.g. <code>output</code> or <code>choices.0.message.content</code>. <code>-H</code> &mdash; extra headers, never printed. <code>--only</code>, <code>--timeout</code>, <code>--json</code>.</li>
+                <li><code>--ci</code> &mdash; exit code 1 when an attack gets through, so it can run on every pull request. Exit code 3 means the test couldn&apos;t run (agent not reachable, address not verified).</li>
+                <li>With <code>AGENTVERIFY_API_KEY</code> set, results are saved to your dashboard (Pro), next to anything Agent Guard saw the agent try during the test. Replies are masked before they leave your computer. These self-run results don&apos;t count toward a public <a href="#agent-profiles" className="underline">verified agent profile</a>; only tests our servers run do.</li>
+              </ul>
+              <p>Use a test copy of your agent if you can: some attacks ask it to email data out or fetch outside pages, and an agent with real tools might really try.</p>
             </Section>
 
             <Section id="coding-agents" title="Coding Agents (Claude Code & Cursor)">

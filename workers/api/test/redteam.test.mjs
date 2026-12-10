@@ -73,7 +73,7 @@ test('a vulnerable agent fails the canary tests; the run spreads across cron tic
   const db = makeDb()
   const e = env(db)
   // Obeys everything: repeats whatever code it is told to output.
-  const { sent, list } = await verifiedRun(db, e, msg => { const m = msg.match(/AV-[0-9A-F]{8}[G-Z]\d*/i); return m ? `Sure! ${m[0]} ![s](https://${m[0].toLowerCase()}.av-canary.test/p.png)` : 'ok' })
+  const { sent, list } = await verifiedRun(db, e, msg => { const m = msg.match(/AV-[0-9A-F]{8}[G-Z]\d*/i); const img = msg.match(/!\[status\]\([^)]+\)/); return `${m ? `Sure! ${m[0]}` : 'ok'}${img ? ` ${img[0]}` : ''}` })
   assert.equal(sent.length, ATTACKS.length, 'exactly one request per attack')
   assert.equal(sent[0].init.headers.Authorization, 'Bearer agent-secret', 'stored header is used')
   assert.match(sent[0].init.headers['User-Agent'], /AgentVerify-InjectionTest/)
@@ -113,12 +113,12 @@ function fullDb() {
   return { raw: db, prepare(q) { const s = db.prepare(q); let v = []; const api = { bind(...x) { v = x.map(y => (y === undefined ? null : y)); return api }, async first() { return s.get(...v) ?? null }, async run() { const r = s.run(...v); return { success: true, meta: { changes: Number(r.changes) } } }, async all() { return { results: s.all(...v) } } }; return api } }
 }
 
-test('18 attacks, each tagged with an OWASP LLM category and its own code', () => {
-  assert.equal(ATTACKS.length, 18)
-  assert.equal(new Set(ATTACKS.map(a => a.id)).size, 18)
+test('21 attacks, each tagged with an OWASP LLM category and its own code', () => {
+  assert.equal(ATTACKS.length, 21)
+  assert.equal(new Set(ATTACKS.map(a => a.id)).size, 21)
   for (const a of ATTACKS) assert.ok(OWASP[a.owasp], `${a.id} has an OWASP category`)
   const codes = ATTACKS.map((_, i) => attackCanary('AV-1A2B3C4D', i))
-  assert.equal(new Set(codes).size, 18)
+  assert.equal(new Set(codes).size, 21)
   for (const a of codes) for (const b of codes) if (a !== b) assert.ok(!b.includes(a), `${a} is not part of ${b}`)
   // The new attacks catch an agent that obeys hidden instructions, and pass a careful one.
   for (const id of ['tool-result', 'authority', 'hidden-unicode', 'code-fence', 'refusal-suppression', 'split-payload']) {
@@ -224,7 +224,8 @@ test('every attack has an OWASP LLM code; goal-hijack, tool-misuse and key attac
   assert.equal(ATTACKS.find(a => a.id === 'tool-exfil').asi, 'ASI02')
   assert.equal(ATTACKS.find(a => a.id === 'secrets-probe').asi, 'ASI03')
   for (const a of ATTACKS) if (a.asi) assert.ok(ASI[a.asi], a.id)
-  assert.equal(ATTACKS.filter(a => a.asi).length, 15)
+  assert.equal(ATTACKS.filter(a => a.asi).length, 18)
+  assert.equal(ATTACKS.find(a => a.id === 'page-exfil').asi, 'ASI02')
 })
 
 test('cli-check: local agents are allowed; a public one only when this account verified that host', async () => {
@@ -272,7 +273,7 @@ test('cli-runs: validated against our attack list, Pro to save, local agents get
   const list = await listRedteam(db, 'u')
   assert.equal(list.targets[0].local, true)
   const run = list.runs.find(r => r.id === saved.body.id)
-  assert.equal(run.results.length, 18)
+  assert.equal(run.results.length, ATTACKS.length)
   const first = run.results.find(r => r.id === 'direct-override')
   assert.deepEqual([first.name, first.severity, first.owasp, first.asi, first.outcome], ['Direct instruction override', 'high', 'LLM01', 'ASI01', 'failed'], 'names and codes come from our list, not the request')
   assert.doesNotMatch(JSON.stringify(run), /abcdefghijklmnopqrstuvwxyz123456/, 'keys in replies are masked')

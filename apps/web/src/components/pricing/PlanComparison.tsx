@@ -40,7 +40,7 @@ const ROWS: Array<{ group: string; items: Array<[string, Cell, Cell, Cell]> }> =
       ['Agent Guard runtime protection (allow lists, approvals, dashboard)', true, true, true],
       ['Guard for AI coding agents: Claude Code + Cursor (agentverify protect)', true, true, true],
       ['One-click fix suggestions in pull requests', false, true, true],
-      ['Prompt-injection tests against your own agent (18 attacks, OWASP-mapped, sees real tool calls)', false, true, true],
+      ['Prompt-injection tests against your own agent (21 attacks, OWASP-mapped, real trap pages, sees real tool calls)', false, true, true],
       ['Weekly automatic re-tests + alert when an attack starts getting through', false, true, true],
       ['Public, signed verified-agent profile page + live badge', true, true, true],
       ['Compliance evidence pack (EU AI Act, ISO 42001, SOC 2, NIST)', false, true, true],

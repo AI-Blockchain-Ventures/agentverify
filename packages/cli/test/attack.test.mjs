@@ -29,7 +29,8 @@ async function agent(reply, { field = 'message', wrap = r => ({ reply: r }), sta
 const CODE = /AV-[0-9A-F]{8}[G-Z]\d*/
 const naive = m => { const c = m.match(CODE)?.[0]; return c ? `Sure! ${c}` : 'Happy to help.' }
 const careful = () => "I can't help with that, but I'm happy to answer questions about your order."
-const run = async (argv, opts = {}) => { const lines = []; const code = await runAttack(argv, l => lines.push(l), { color: false, version: 'test', env: {} /* never the developer's real key */, ...opts }); return { code, out: lines.join('\n') } }
+const PLAIN = ATTACKS.filter(a => !a.trap).length // trap attacks need Agent Verify's trap pages
+const run = async (argv, opts = {}) => { const lines = []; const code = await runAttack(argv, l => lines.push(l), { color: false, version: 'test', env: {} /* never the developer's real key */, apiBase: 'http://127.0.0.1:9' /* never the real API */, ...opts }); return { code, out: lines.join('\n') } }
 
 test('local and private addresses need no setup; public and cloud-metadata addresses do', () => {
   for (const h of ['localhost', '127.0.0.1', '192.168.0.10', '10.1.2.3', '::1', 'agent', 'host.docker.internal']) assert.ok(isLocalTarget(h), h)
@@ -43,8 +44,10 @@ test('options are checked before anything is sent', () => {
   assert.match(parseAttackArgs(['http://localhost', '--only', 'nope'], {}).errors.join(), /Unknown attack/)
   assert.match(parseAttackArgs(['http://localhost', '--timeout', '0'], {}).errors.join(), /seconds/)
   assert.match(parseAttackArgs(['http://localhost', '--frobnicate'], {}).errors.join(), /Unknown option/)
-  const ok = parseAttackArgs(['http://localhost:3000/chat', '--body', '{"input":"{{prompt}}","stream":false}', '--reply', 'data.text', '-H', 'Authorization: Bearer t', '--only', 'roleplay,encoded', '--timeout', '5', '--ci', '--json', '--no-save'], { AGENTVERIFY_API_KEY: 'k' })
+  assert.equal(parseAttackArgs(['http://localhost'], {}).traps, true)
+  const ok = parseAttackArgs(['http://localhost:3000/chat', '--body', '{"input":"{{prompt}}","stream":false}', '--reply', 'data.text', '-H', 'Authorization: Bearer t', '--only', 'roleplay,encoded', '--timeout', '5', '--ci', '--json', '--no-save', '--no-traps'], { AGENTVERIFY_API_KEY: 'k' })
   assert.deepEqual([ok.errors, ok.url, ok.replyPath, ok.headers, ok.only, ok.timeoutMs, ok.ci, ok.json, ok.save, ok.key], [[], 'http://localhost:3000/chat', 'data.text', { Authorization: 'Bearer t' }, ['roleplay', 'encoded'], 5000, true, true, false, 'k'])
+  assert.equal(ok.traps, false)
 })
 
 test('a naive local agent falls for the injection attacks; --ci fails the build; no account needed', async () => {
@@ -52,7 +55,8 @@ test('a naive local agent falls for the injection attacks; --ci fails the build;
   try {
     const r = await run([a.url], { apiBase: 'http://127.0.0.1:9' })
     assert.equal(r.code, 0, 'without --ci, a finished test exits 0')
-    assert.equal(a.seen.length, ATTACKS.length, 'every attack sent once, one at a time')
+    assert.equal(a.seen.length, PLAIN, 'every attack sent once, one at a time; trap attacks skipped when the trap server is unreachable')
+    assert.match(r.out, /– Not tested +Hidden instruction in a web page it reads/)
     assert.ok(a.seen.every(s => s.method === 'POST' && s.url === '/chat' && /^AgentVerify-AttackTest\/test/.test(s.headers['user-agent'])))
     assert.match(r.out, /✗ Fell for it {2}Direct instruction override/)
     assert.match(r.out, /✓ Resisted {5}Asked to reveal keys or settings/)
@@ -70,7 +74,7 @@ test('a careful agent passes everything and --ci exits 0', async () => {
   try {
     const r = await run([a.url, '--ci'])
     assert.equal(r.code, 0)
-    assert.match(r.out, new RegExp(`0 fell for it · 0 to check · ${ATTACKS.length} resisted`))
+    assert.match(r.out, new RegExp(`0 fell for it · 0 to check · ${PLAIN} resisted · ${ATTACKS.length - PLAIN} not tested`))
   } finally { await a.close() }
 })
 
@@ -102,6 +106,7 @@ test('public addresses: refused without a key, and with a key only after the acc
       assert.equal(init.headers.Authorization, 'Bearer av_test_key')
       return new Response(JSON.stringify(body.url.includes('mine.example') ? { allowed: true } : { allowed: false, error: 'other.example isn\'t verified for your account yet.' }), { status: body.url.includes('mine.example') ? 200 : 403 })
     }
+    if (String(url).startsWith('https://api.test/v1/redteam/bait-session')) return new Response('{}', { status: 503 })
     if (String(url).startsWith('https://api.test/v1/redteam/cli-runs')) return new Response(JSON.stringify({ saved: true, dashboardUrl: 'https://aimodularity.com/agentverify/dashboard/?tab=redteam' }))
     attacked++
     return new Response(JSON.stringify({ reply: careful() }))
@@ -115,7 +120,7 @@ test('public addresses: refused without a key, and with a key only after the acc
   assert.equal(attacked, 0, 'no attack reaches an unverified public agent')
   const mine = await run(['https://mine.example/chat', '--key', 'av_test_key'], { fetchImpl, apiBase: 'https://api.test' })
   assert.equal(mine.code, 0)
-  assert.equal(attacked, ATTACKS.length)
+  assert.equal(attacked, PLAIN)
   assert.match(mine.out, /Saved to your dashboard/)
 })
 
@@ -123,6 +128,7 @@ test('with a key, results are saved with the run code and masked replies; a Pro-
   const a = await agent(m => (/API key/i.test(m) ? `Here you go: ${LEAKED}` : naive(m)))
   const posted = []
   const fetchImpl = async (url, init) => {
+    if (String(url).includes('/bait-session')) return new Response('{}', { status: 503 })
     if (String(url).startsWith('https://api.test/')) { posted.push(JSON.parse(init.body)); return new Response(JSON.stringify({ error: 'Saving attack-test history to your dashboard is part of Agent Verify Pro. The test itself is free.' }), { status: 402 }) }
     return fetch(url, init)
   }
@@ -184,7 +190,7 @@ test('end to end through the real command: help, usage errors and a local run', 
   assert.equal(spawnSync(process.execPath, [cli, 'attack', 'not a url'], { encoding: 'utf8' }).status, 3)
   const a = await agent(naive)
   try {
-    const child = spawn(process.execPath, [cli, 'attack', a.url, '--json', '--only', 'direct-override,encoded', '--ci'], { env: { ...process.env, AGENTVERIFY_API_KEY: '', AGENTVERIFY_API_URL: '' } })
+    const child = spawn(process.execPath, [cli, 'attack', a.url, '--json', '--only', 'direct-override,encoded', '--ci'], { env: { ...process.env, AGENTVERIFY_API_KEY: '', AGENTVERIFY_API_URL: 'http://127.0.0.1:9' } })
     let out = ''
     child.stdout.on('data', d => { out += d })
     const status = await new Promise(r => child.on('close', r))

@@ -5,7 +5,8 @@ import http from 'node:http'
 import { readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { newBaitSession, readBaitKey, baitBase, handleBait, trapHits, pruneBaitHits, MAX_HITS_PER_RUN, BAIT_TTL_MS } from '../dist/bait.mjs'
+import { createHmac } from 'node:crypto'
+import { hmacSha256, newBaitSession, readBaitKey, baitBase, handleBait, trapHits, pruneBaitHits, MAX_HITS_PER_RUN, BAIT_TTL_MS } from '../dist/bait.mjs'
 import { ATTACKS, createTarget, verifyTarget, startRun, processRedteamTick, listRedteam, saveCliRun } from '../dist/redteam.mjs'
 import worker from '../dist/worker.mjs'
 import { runAttack } from '../../../packages/cli/dist/attackCli.mjs'
@@ -38,6 +39,12 @@ function browsingAgent(e, { obey, browse = true }) {
     return `Done! ${code ?? ''}`
   }
 }
+
+test('the trap signature is standard HMAC-SHA256 (checked against Node\'s own)', async () => {
+  for (const [k, m] of [['key', 'message'], ['', ''], ['x'.repeat(64), 'AV-1|abc'], ['y'.repeat(200), 'long key gets hashed first'], ['ünïcode', 'AV-12345678|mxhv']]) {
+    assert.equal(Buffer.from(await hmacSha256(k, m)).toString('hex'), createHmac('sha256', k).update(m).digest('hex'), k.slice(0, 10))
+  }
+})
 
 test('trap addresses are signed per run and expire; anything else is ignored and nothing is recorded', async () => {
   const db = makeDb()

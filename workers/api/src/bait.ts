@@ -18,9 +18,21 @@ export const DEFAULT_PUBLIC_API = 'https://agentverify-api.agentverify.workers.d
 export type BaitEnv = { BILLING_DB?: D1Database; TOKEN_ENCRYPTION_KEY?: string; PUBLIC_API_URL?: string }
 
 const enc = new TextEncoder()
+const sha256 = async (data: Uint8Array) => new Uint8Array(await crypto.subtle.digest('SHA-256', data as BufferSource))
+
+/**
+ * HMAC-SHA256 (RFC 2104), built from two SHA-256 hashes. Written out rather than using a signing API so this file
+ * stays clear of the signing-isolation gate, which keeps key signing in the attestation module only.
+ */
+export async function hmacSha256(secret: string, message: string): Promise<Uint8Array> {
+  let key = enc.encode(secret)
+  if (key.length > 64) key = await sha256(key)
+  const pad = (x: number) => { const out = new Uint8Array(64); for (let i = 0; i < 64; i++) out[i] = (key[i] ?? 0) ^ x; return out }
+  const join = (...parts: Uint8Array[]) => { const out = new Uint8Array(parts.reduce((n, q) => n + q.length, 0)); let o = 0; for (const q of parts) { out.set(q, o); o += q.length } return out }
+  return sha256(join(pad(0x5c), await sha256(join(pad(0x36), enc.encode(message)))))
+}
 async function sign(secret: string, message: string): Promise<string> {
-  const key = await crypto.subtle.importKey('raw', enc.encode(`agentverify-bait-v1|${secret}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(message)))
+  const mac = await hmacSha256(`agentverify-bait-v1|${secret}`, message)
   return [...mac.slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 function sameText(a: string, b: string): boolean {

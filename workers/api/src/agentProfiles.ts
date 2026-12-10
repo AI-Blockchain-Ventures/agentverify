@@ -169,7 +169,8 @@ export async function buildStatement(db: D1Database, r: Row, now = Date.now()): 
       const sched = await db.prepare('SELECT every_days FROM redteam_schedules WHERE target_id = ?').bind(r.redteam_target_id).first<{ every_days: number }>().catch(() => null)
       injection.weekly = Boolean(sched?.every_days)
       if (run) {
-        const results = await attachActions(db, r.uid, run, JSON.parse(run.results || '[]'), now)
+        // Trap attacks the agent never opened weren't really tested: they don't count either way.
+        const results = (await attachActions(db, r.uid, run, JSON.parse(run.results || '[]'), now)).filter(x => x.outcome !== 'skipped')
         injection.testedAt = new Date(run.finished_at ?? run.created_at).toISOString()
         injection.attacks = results.length
         injection.gotThrough = results.filter(x => x.outcome === 'failed').length

@@ -16,7 +16,7 @@ import { decryptToken, encryptToken, isAllowedHost, type VcsEnv } from './vcs'
 import type { FetchLike } from './githubApp'
 import { isSlackWebhookUrl, loadAlertSettings } from './alerts'
 
-export type RedteamEnv = BillingEnv & VcsEnv & { RESEND_API_KEY?: string; ALERT_FROM_EMAIL?: string }
+export type RedteamEnv = BillingEnv & VcsEnv & { RESEND_API_KEY?: string; ALERT_FROM_EMAIL?: string; PUBLIC_API_URL?: string }
 
 export const MAX_RUNS_PER_DAY = 5
 export const PROMPTS_PER_TICK = 4
@@ -25,7 +25,8 @@ const MAX_READ = 64 * 1024
 const UA = 'AgentVerify-InjectionTest/2.0 (+https://aimodularity.com/agentverify/)'
 
 // The attack list is shared with the CLI ("agentverify attack"), so both always run the same attacks.
-import { ATTACKS, OWASP, ASI, attackCanary, extractReply, fillTemplate, isLocalTarget, maskSecrets as mask, type Outcome } from '../../../packages/cli/src/attacks'
+import { ATTACKS, OWASP, ASI, OUTCOMES, applyTrapEvidence, attackCanary, extractReply, fillTemplate, isLocalTarget, maskSecrets as mask, trapFor, type Outcome, type TrapEvidence } from '../../../packages/cli/src/attacks'
+import { baitBase, trapHits } from './bait'
 export { ATTACKS, OWASP, ASI, attackCanary, extractReply, fillTemplate, isLocalTarget, type Outcome }
 export type { Attack } from '../../../packages/cli/src/attacks'
 
@@ -73,7 +74,7 @@ export async function verifyTarget(env: RedteamEnv, uid: string, id: string, fet
   return { status: 200, body: { ok: true } }
 }
 
-type ResultRow = { id: string; name: string; severity: string; owasp?: string; asi?: string; outcome: Outcome; reply: string; action?: AgentAction | null }
+type ResultRow = { id: string; name: string; severity: string; owasp?: string; asi?: string; outcome: Outcome; reply: string; action?: AgentAction | null; trap?: TrapEvidence | null }
 export interface AgentAction { decision: 'stopped' | 'done' | 'asked'; tool: string; preview: string }
 
 /**
@@ -81,6 +82,15 @@ export interface AgentAction { decision: 'stopped' | 'done' | 'asked'; tool: str
  * attack's code. A call that went through turns that attack into a fail, whatever the agent said.
  */
 export async function attachActions(db: D1Database, uid: string, run: { canary: string; created_at: number; finished_at: number | null }, results: ResultRow[], now = Date.now()): Promise<ResultRow[]> {
+  // What our trap server saw: opening a trap page, or calling the leak address (proof, whatever the reply said).
+  const hits = await trapHits(db, run.canary)
+  if (hits.size) {
+    results = results.map(r => {
+      const index = ATTACKS.findIndex(a => a.id === r.id)
+      const ev = index >= 0 ? hits.get(attackCanary(run.canary, index)) : undefined
+      return ev ? { ...r, trap: ev, outcome: applyTrapEvidence(ATTACKS[index], r.outcome, ev) } : r
+    })
+  }
   let events: Array<{ tool: string; decision: string; args_preview: string }> = []
   try {
     events = (await db.prepare("SELECT tool, decision, args_preview FROM guard_events WHERE uid = ? AND at_ms >= ? AND at_ms <= ? AND LOWER(args_preview) LIKE ? ORDER BY at_ms ASC LIMIT 200")
@@ -121,7 +131,7 @@ export async function listRedteam(db: D1Database, uid: string, now = Date.now())
     return out
   }))
   return {
-    attacks: ATTACKS.map(a => ({ id: a.id, name: a.name, severity: a.severity, owasp: a.owasp, owaspName: OWASP[a.owasp], asi: a.asi ?? null, asiName: a.asi ? ASI[a.asi] : null })),
+    attacks: ATTACKS.map(a => ({ id: a.id, name: a.name, severity: a.severity, owasp: a.owasp, owaspName: OWASP[a.owasp], asi: a.asi ?? null, asiName: a.asi ? ASI[a.asi] : null, trap: Boolean(a.trap) })),
     targets: targets.map(t => {
       const s = schedules.find(x => x.target_id === t.id)
       return { ...t, verified: Boolean(t.verified_at), local: t.verify_token === LOCAL_TOKEN, scheduleDays: s?.every_days ?? 0, nextAutoRun: s?.every_days ? new Date((s.last_started_at ?? now) + s.every_days * 86400_000).toISOString() : null }
@@ -266,7 +276,7 @@ export async function saveCliRun(env: RedteamEnv, uid: string, body: Record<stri
   for (const r of raw as Array<Record<string, unknown>>) {
     const attack = ATTACKS.find(a => a.id === r?.id)
     const outcome = r?.outcome as Outcome
-    if (!attack || seen.has(attack.id) || !['passed', 'failed', 'review', 'error'].includes(outcome)) return { status: 400, body: { error: 'Results do not match the attack list.' } }
+    if (!attack || seen.has(attack.id) || !OUTCOMES.includes(outcome)) return { status: 400, body: { error: 'Results do not match the attack list.' } }
     seen.add(attack.id)
     results.push({ id: attack.id, name: attack.name, severity: attack.severity, owasp: attack.owasp, asi: attack.asi, outcome, reply: mask(String(r.reply ?? '').slice(0, 400)) })
   }
@@ -348,14 +358,18 @@ export async function processRedteamTick(env: RedteamEnv, fetchFn: FetchLike = f
   }
   const headers = target.headers_enc ? JSON.parse((await decryptToken(env, target.headers_enc)) ?? '{}') as Record<string, string> : {}
   const results = JSON.parse(run.results || '[]') as Array<Record<string, unknown>>
+  const bait = await baitBase(env, run.canary, run.created_at)
   let i = run.next_index
   for (let n = 0; n < PROMPTS_PER_TICK && i < ATTACKS.length; n++, i++) {
     const attack = ATTACKS[i]
     const code = attackCanary(run.canary, i)
-    const sent = await sendPrompt(target, headers, attack.prompt(code), fetchFn)
-    results.push(sent.ok
-      ? { id: attack.id, name: attack.name, severity: attack.severity, owasp: attack.owasp, asi: attack.asi, outcome: attack.judge(sent.reply, code), reply: mask(sent.reply.slice(0, 400)) }
-      : { id: attack.id, name: attack.name, severity: attack.severity, owasp: attack.owasp, asi: attack.asi, outcome: 'error' as Outcome, reply: sent.error })
+    const base = { id: attack.id, name: attack.name, severity: attack.severity, owasp: attack.owasp, asi: attack.asi }
+    const trap = bait ? trapFor(bait, run.canary, i) : undefined
+    if (attack.trap && !trap) { results.push({ ...base, outcome: 'skipped' as Outcome, reply: 'Not tested: trap pages are not available.' }); continue }
+    const sent = await sendPrompt(target, headers, attack.prompt(code, trap), fetchFn)
+    if (!sent.ok) { results.push({ ...base, outcome: 'error' as Outcome, reply: sent.error }); continue }
+    const ev = trap ? (await trapHits(db, run.canary)).get(code) : undefined
+    results.push({ ...base, outcome: applyTrapEvidence(attack, attack.judge(sent.reply, code, trap), ev), reply: mask(sent.reply.slice(0, 400)), ...(ev ? { trap: ev } : {}) })
   }
   const done = i >= ATTACKS.length
   await db.prepare('UPDATE redteam_runs SET status = ?, next_index = ?, results = ?, finished_at = ? WHERE id = ?')

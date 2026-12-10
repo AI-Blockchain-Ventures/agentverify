@@ -1,6 +1,6 @@
 {
   "name": "agentverify",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "mcpName": "io.github.AI-Blockchain-Ventures/agentverify",
   "description": "Security for AI agents: a free guard for Claude Code and Cursor that blocks risky commands before they run, plus a scanner, CLI and SDK.",
   "bin": {

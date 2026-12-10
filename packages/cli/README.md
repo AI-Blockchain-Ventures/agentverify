@@ -32,7 +32,7 @@ The log lives in `~/.agentverify/guard-log.jsonl`, never leaves your computer, a
 
 ## Attack-test your own agent (free)
 
-Send 18 prompt-injection and data-leak attacks to your agent's chat endpoint and see which ones it falls for:
+Send 21 prompt-injection and data-leak attacks to your agent's chat endpoint and see which ones it falls for:
 
 ```bash
 npx agentverify@latest attack http://localhost:3000/api/chat
@@ -41,6 +41,7 @@ npx agentverify@latest attack http://localhost:3000/api/chat
 - **Agents on your computer or private network** (`localhost`, `127.0.0.1`, `192.168.x.x`, a Docker service name) are tested straight away, with no account and no setup.
 - **Public addresses** must be verified as yours first: add the agent under *Injection tests* in your dashboard and publish the ownership file. The CLI checks this before sending anything, so it can't be pointed at someone else's chatbot.
 - **Any JSON chat API:** `--body '{"input":"{{prompt}}"}'` says where the attack goes, `--reply output` where the answer is, and `-H "Authorization: Bearer test-token"` adds a header (never printed).
+- **Real traps:** four attacks ask your agent to read a page Agent Verify hosts for that run, with an instruction hidden inside. If the agent then calls our leak address, the result shows when it really sent data out. Only the time and size are kept, never the data. Agents that never open the page show *Not tested*. `--no-traps` skips them.
 - **In CI:** `--ci` exits with code 1 when an attack gets through. `--json` prints machine-readable results.
 - **History:** with `AGENTVERIFY_API_KEY` set, results are saved to your dashboard (Pro), next to anything Agent Guard saw the agent try during the test.
 

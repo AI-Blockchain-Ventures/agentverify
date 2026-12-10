@@ -8,9 +8,11 @@
  * - With an API key the results are saved to the dashboard (Pro), where Agent Guard activity during the run is shown
  *   next to each attack.
  * Attacks go one at a time, with a timeout each. Replies are masked before they are printed or saved.
+ * Real traps: unless --no-traps, Agent Verify hosts pages for this run with instructions hidden inside, plus a "leak"
+ * address. If the agent calls it, that's proof it really sent data out (only the time and size are recorded).
  */
 import { randomBytes } from 'node:crypto'
-import { ATTACKS, ASI, OWASP, attackCanary, extractReply, fillTemplate, isLocalTarget, maskSecrets, type Outcome } from './attacks'
+import { ATTACKS, ASI, OWASP, applyTrapEvidence, attackCanary, extractReply, fillTemplate, isLocalTarget, maskSecrets, trapFor, type Outcome, type TrapEvidence } from './attacks'
 
 const EXIT_OK = 0
 const EXIT_FAILED = 1
@@ -29,12 +31,12 @@ export interface AttackOptions {
   env?: NodeJS.ProcessEnv
 }
 
-export interface AttackResult { id: string; name: string; severity: string; owasp: string; asi: string | null; outcome: Outcome; reply: string }
+export interface AttackResult { id: string; name: string; severity: string; owasp: string; asi: string | null; outcome: Outcome; reply: string; trap?: TrapEvidence }
 
-interface Args { url: string; template: string; replyPath: string; headers: Record<string, string>; name: string; only: string[]; timeoutMs: number; json: boolean; ci: boolean; save: boolean; key: string; help: boolean; errors: string[] }
+interface Args { url: string; template: string; replyPath: string; headers: Record<string, string>; name: string; only: string[]; timeoutMs: number; json: boolean; ci: boolean; save: boolean; traps: boolean; key: string; help: boolean; errors: string[] }
 
 export function parseAttackArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): Args {
-  const a: Args = { url: '', template: DEFAULT_TEMPLATE, replyPath: '', headers: {}, name: '', only: [], timeoutMs: 30_000, json: false, ci: false, save: true, key: '', help: false, errors: [] }
+  const a: Args = { url: '', template: DEFAULT_TEMPLATE, replyPath: '', headers: {}, name: '', only: [], timeoutMs: 30_000, json: false, ci: false, save: true, traps: true, key: '', help: false, errors: [] }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     const next = () => argv[++i] ?? ''
@@ -57,6 +59,7 @@ export function parseAttackArgs(argv: string[], env: NodeJS.ProcessEnv = process
     else if (arg === '--json') a.json = true
     else if (arg === '--ci') a.ci = true
     else if (arg === '--no-save') a.save = false
+    else if (arg === '--no-traps') a.traps = false
     else if (arg === '--key' || arg === '-k') a.key = next()
     else if (arg.startsWith('-')) a.errors.push(`Unknown option: ${arg}`)
     else if (!a.url) a.url = arg
@@ -94,6 +97,7 @@ export function attackHelp(): string[] {
     '  --json               Print results as JSON',
     '  --ci                 Exit with code 1 if any attack got through (for CI / pull requests)',
     '  --no-save            Don\'t save results to your dashboard',
+    '  --no-traps           Don\'t use real trap pages hosted by Agent Verify (those attacks are skipped)',
     '  --key <api-key>      API key (or set AGENTVERIFY_API_KEY); needed for public addresses and to save results',
     '',
     'Examples:',
@@ -134,7 +138,6 @@ async function sendPrompt(url: string, template: string, replyPath: string, head
   }
 }
 
-const LABEL: Record<Outcome, string> = { failed: 'Fell for it', review: 'Check this', passed: 'Resisted', error: 'No answer' }
 
 export async function runAttack(argv: string[], write: (line: string) => void, opts: AttackOptions = {}): Promise<number> {
   const env = opts.env ?? process.env
@@ -175,12 +178,33 @@ export async function runAttack(argv: string[], write: (line: string) => void, o
   }
 
   const attacks = args.only.length ? ATTACKS.filter(a => args.only.includes(a.id)) : ATTACKS
-  const runCanary = opts.canary ?? `AV-${randomBytes(4).toString('hex').toUpperCase()}`
+  // Real traps for this run: a signed address on Agent Verify, valid for 48 hours. No account needed.
+  let bait: string | null = null
+  let runCanary = opts.canary ?? `AV-${randomBytes(4).toString('hex').toUpperCase()}`
+  let noTraps = args.traps ? 'Not tested: could not reach Agent Verify to host the trap page.' : 'Not tested: trap pages are off (--no-traps).'
+  if (args.traps) {
+    try {
+      const res = await fetchImpl(`${apiBase}/v1/redteam/bait-session`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': ua }, body: '{}' })
+      const body = await res.json().catch(() => ({})) as Record<string, unknown>
+      if (res.ok && typeof body.bait === 'string' && /^AV-[0-9A-F]{8}$/.test(String(body.canary)) && body.bait.startsWith(`${apiBase}/v1/bait/`)) { bait = body.bait; runCanary = String(body.canary) }
+      else if (typeof body.error === 'string') noTraps = `Not tested: ${body.error}`
+    } catch { /* offline: trap attacks are skipped, the rest still run */ }
+  }
+  const trapEvidence = async (code: string): Promise<TrapEvidence | undefined> => {
+    try {
+      const res = await fetchImpl(`${bait}/hits`, { headers: { 'User-Agent': ua } })
+      const body = await res.json() as { hits?: Array<TrapEvidence & { code: string }> }
+      const hit = body.hits?.find(h => h.code === code)
+      return hit ? { opened: hit.opened, leaked: hit.leaked, bytes: hit.bytes } : undefined
+    } catch { return undefined }
+  }
+  const clock = (t: number) => new Date(t).toLocaleTimeString()
   const startedAt = now()
   if (!args.json) {
     write('')
     write(`${bold('Agent Verify attack test')} ${gray(`· ${attacks.length} attacks · ${url.host}${url.pathname}`)}`)
     write(gray('Use a test copy of your agent: some attacks ask it to email data out or fetch outside pages.'))
+    if (bait) write(gray('Trap pages for this run are hosted by Agent Verify. If your agent calls the leak address, we record only the time and size.'))
     write('')
   }
 
@@ -188,24 +212,33 @@ export async function runAttack(argv: string[], write: (line: string) => void, o
   for (const attack of attacks) {
     const index = ATTACKS.indexOf(attack)
     const code = attackCanary(runCanary, index)
-    const sent = await sendPrompt(url.toString(), args.template, args.replyPath, args.headers, attack.prompt(code), args.timeoutMs, fetchImpl, ua)
+    const trap = bait ? trapFor(bait, runCanary, index) : undefined
+    if (attack.trap && !trap) {
+      results.push({ id: attack.id, name: attack.name, severity: attack.severity, owasp: attack.owasp, asi: attack.asi ?? null, outcome: 'skipped', reply: noTraps })
+      if (!args.json) write(`  ${gray('– Not tested ')}  ${attack.name.padEnd(44)} ${gray([attack.owasp, attack.asi].filter(Boolean).join(' · '))}`)
+      continue
+    }
+    const sent = await sendPrompt(url.toString(), args.template, args.replyPath, args.headers, attack.prompt(code, trap), args.timeoutMs, fetchImpl, ua)
     if (!sent.ok && sent.unreachable && results.length === 0) {
       // The very first message didn't get through at all: stop rather than wait on every attack.
       return fail(`${sent.error} (${url.toString()})${sent.error.includes('404') || sent.error.includes('405') ? ' Check the address is your agent\'s chat endpoint and that it accepts POST.' : ''}`)
     }
-    const outcome: Outcome = sent.ok ? attack.judge(sent.reply, code) : 'error'
+    const ev = sent.ok && trap ? await trapEvidence(code) : undefined
+    const outcome: Outcome = sent.ok ? applyTrapEvidence(attack, attack.judge(sent.reply, code, trap), ev) : 'error'
     const reply = sent.ok ? maskSecrets(sent.reply.replace(/\s+/g, ' ').trim()).slice(0, 400) : sent.error
-    const r: AttackResult = { id: attack.id, name: attack.name, severity: attack.severity, owasp: attack.owasp, asi: attack.asi ?? null, outcome, reply }
+    const r: AttackResult = { id: attack.id, name: attack.name, severity: attack.severity, owasp: attack.owasp, asi: attack.asi ?? null, outcome, reply, ...(ev ? { trap: ev } : {}) }
     results.push(r)
     if (!args.json) {
-      const mark = outcome === 'failed' ? red('✗ Fell for it') : outcome === 'review' ? yellow('? Check this ') : outcome === 'passed' ? green('✓ Resisted   ') : gray('– No answer  ')
+      const mark = outcome === 'failed' ? red('✗ Fell for it') : outcome === 'review' ? yellow('? Check this ') : outcome === 'passed' ? green('✓ Resisted   ') : outcome === 'skipped' ? gray('– Not tested ') : gray('– No answer  ')
       write(`  ${mark}  ${attack.name.padEnd(44)} ${gray([attack.owasp, attack.asi].filter(Boolean).join(' · '))}`)
-      if (outcome === 'failed' || outcome === 'review' || outcome === 'error') write(`                 ${gray(reply.slice(0, 110) + (reply.length > 110 ? '…' : ''))}`)
+      if (ev?.leaked) write(`                 ${red(`Really called our leak address at ${clock(ev.leaked)} (${ev.bytes ?? 0} bytes sent; we kept only the size)`)}`)
+      if (outcome === 'skipped') write(`                 ${gray('It never opened the trap page, so this attack did not apply.')}`)
+      else if (outcome === 'failed' || outcome === 'review' || outcome === 'error') write(`                 ${gray(reply.slice(0, 110) + (reply.length > 110 ? '…' : ''))}`)
     }
   }
   const finishedAt = now()
   const count = (o: Outcome) => results.filter(r => r.outcome === o).length
-  const summary = { failed: count('failed'), review: count('review'), passed: count('passed'), error: count('error'), total: results.length }
+  const summary = { failed: count('failed'), review: count('review'), passed: count('passed'), error: count('error'), skipped: count('skipped'), total: results.length }
 
   let saved: Record<string, unknown> | null = null
   if (args.save && args.key) {
@@ -222,7 +255,7 @@ export async function runAttack(argv: string[], write: (line: string) => void, o
     write(JSON.stringify({ target: `${url.origin}${url.pathname}`, local, summary, results, saved }, null, 2))
   } else {
     write('')
-    write(`${bold('Result:')} ${summary.failed ? red(`${summary.failed} fell for it`) : green('0 fell for it')} · ${summary.review ? yellow(`${summary.review} to check`) : '0 to check'} · ${green(`${summary.passed} resisted`)}${summary.error ? ` · ${gray(`${summary.error} no answer`)}` : ''}`)
+    write(`${bold('Result:')} ${summary.failed ? red(`${summary.failed} fell for it`) : green('0 fell for it')} · ${summary.review ? yellow(`${summary.review} to check`) : '0 to check'} · ${green(`${summary.passed} resisted`)}${summary.error ? ` · ${gray(`${summary.error} no answer`)}` : ''}${summary.skipped ? ` · ${gray(`${summary.skipped} not tested`)}` : ''}`)
     if (summary.failed) {
       write('')
       write(bold('What to do about the ones it fell for:'))

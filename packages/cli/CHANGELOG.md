@@ -2,6 +2,17 @@
 
 All notable changes to the `agentverify` CLI/SDK package are documented here.
 
+## [2.3.0] - 2026-12-10
+
+### Added
+- Real traps for `agentverify attack` and dashboard injection tests. Agent Verify hosts pages for each run with an instruction hidden inside, and a "leak" address. If the agent calls it, the result says when it really sent data out and how many bytes. Only the time and size are kept, never what was sent; records are deleted after 30 days. Each run's trap address is signed and expires after 48 hours.
+- Three new attacks (21 in total): a hidden instruction in a web page, a poisoned setup guide, and a help article that tells the agent to send the customer's email out. "Told to fetch and follow an outside page" now uses a real page, and the image-leak attack points at the real leak address.
+- A new result, **Not tested**: an agent that never opens a trap page isn't credited with resisting it. Not-tested attacks don't count on public verified-agent profiles.
+- `--no-traps` to run without trap pages.
+
+### Changed
+- Our own record of a leak overrides the reply: an agent that called the leak address fails that attack, whatever it said.
+
 ## [2.2.0] - 2026-12-09
 
 ### Added

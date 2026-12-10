@@ -55,3 +55,14 @@ CREATE TABLE IF NOT EXISTS agent_profiles (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_agent_profiles_uid ON agent_profiles (uid);
+
+-- Agent Verify 2.3: real traps. One row each time an agent opened a trap page or called a leak address during a
+-- test. Only the time and size are kept, never what the agent sent. Deleted after 30 days.
+CREATE TABLE IF NOT EXISTS redteam_bait_hits (
+  canary TEXT NOT NULL,             -- the run's code (AV-XXXXXXXX)
+  code TEXT NOT NULL,               -- the attack's code (run code + letter)
+  kind TEXT NOT NULL,               -- opened | leaked
+  at INTEGER NOT NULL,
+  bytes INTEGER NOT NULL DEFAULT 0  -- size of what was sent (counted, then discarded)
+);
+CREATE INDEX IF NOT EXISTS idx_redteam_bait_hits_canary ON redteam_bait_hits (canary, at);

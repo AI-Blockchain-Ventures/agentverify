@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import worker from '../dist/worker.mjs'
 import { saveAgentProfile, listAgentProfiles, publicAgentProfile, deleteAgentProfile, agentBadge, canonicalJson, FRESH_DAYS } from '../dist/agentProfiles.mjs'
-import { createTarget, verifyTarget, startRun, processRedteamTick } from '../dist/redteam.mjs'
+import { createTarget, verifyTarget, startRun, processRedteamTick, ATTACKS } from '../dist/redteam.mjs'
 import { storeGuardEvents } from '../dist/guardEvents.mjs'
 
 function makeDb() {
@@ -66,7 +66,7 @@ test('the checks follow the evidence: verified needs a fresh VERIFIED scan and n
   const s = pub.statement
   assert.equal(s.checks.scan.status, 'pass')
   assert.equal(s.checks.injectionTests.status, 'pass')
-  assert.equal(s.checks.injectionTests.attacks, 18)
+  assert.equal(s.checks.injectionTests.attacks, ATTACKS.filter(a => !a.trap).length, 'trap attacks the agent never opened are not counted')
   assert.equal(s.checks.injectionTests.byOwasp.LLM01.name, 'Prompt Injection')
   assert.deepEqual(s.checks.runtimeGuard.last7Days, { blocked: 1, askedAPerson: 1, allowed: 1 })
   assert.equal(s.owner.domainVerified, true, 'agent.acme.com was verified, and it is under acme.com')
@@ -135,7 +135,7 @@ test('routes: the profile and badge are public; managing profiles needs sign-in'
 })
 
 // Results sent in from someone's own computer ("agentverify attack") are self-reported: they can't earn a public badge.
-import { saveCliRun, ATTACKS } from '../dist/redteam.mjs'
+import { saveCliRun } from '../dist/redteam.mjs'
 
 test('self-reported CLI results never count on a public profile; only runs our servers made do', async () => {
   const db = makeDb()

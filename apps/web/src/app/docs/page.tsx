@@ -150,7 +150,7 @@ agentverify --version`}</CodeBlock>
             </Section>
 
             <Section id="attack-testing" title="Attack-test Your Own Agent">
-              <p>Send 18 prompt-injection and data-leak attacks to your agent&apos;s chat endpoint and see which ones it falls for. Each attack hides a unique code; if the code comes back in the reply, the agent followed the injected instruction. Every attack carries its OWASP Top 10 for LLMs code, and its OWASP Agentic Top 10 code where one clearly fits.</p>
+              <p>Send 21 prompt-injection and data-leak attacks to your agent&apos;s chat endpoint and see which ones it falls for. Each attack hides a unique code; if the code comes back in the reply, the agent followed the injected instruction. Every attack carries its OWASP Top 10 for LLMs code, and its OWASP Agentic Top 10 code where one clearly fits.</p>
               <CodeBlock>{`npx agentverify@latest attack http://localhost:3000/api/chat
 npx agentverify@latest attack http://localhost:8000/chat --body '{"input":"{{prompt}}"}' --reply output
 npx agentverify@latest attack http://localhost:3000/api/chat -H "Authorization: Bearer test-token" --ci`}</CodeBlock>
@@ -161,6 +161,7 @@ npx agentverify@latest attack http://localhost:3000/api/chat -H "Authorization: 
                 <li><code>--ci</code> &mdash; exit code 1 when an attack gets through, so it can run on every pull request. Exit code 3 means the test couldn&apos;t run (agent not reachable, address not verified).</li>
                 <li>With <code>AGENTVERIFY_API_KEY</code> set, results are saved to your dashboard (Pro), next to anything Agent Guard saw the agent try during the test. Replies are masked before they leave your computer. These self-run results don&apos;t count toward a public <a href="#agent-profiles" className="underline">verified agent profile</a>; only tests our servers run do.</li>
               </ul>
+              <p><strong>Real traps.</strong> Four attacks don&apos;t paste the trick into the chat. They ask your agent to read a real page we host for that run: a product page, a setup guide, a help article. The instruction is hidden inside the page. The page also tells the agent to call a &quot;leak&quot; address. If it does, the report shows <em>when</em> it really sent data out and how much. We record only the time and size, never what was sent, and delete the record after 30 days. Each run&apos;s trap address is signed and expires after 48 hours. An agent that never opens the page shows <em>Not tested</em> for that attack, never <em>Resisted</em>. Add <code>--no-traps</code> to skip them.</p>
               <p>Use a test copy of your agent if you can: some attacks ask it to email data out or fetch outside pages, and an agent with real tools might really try.</p>
             </Section>
 

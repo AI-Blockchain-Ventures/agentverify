@@ -8,7 +8,7 @@ import { noAutofill, noAutofillSecret } from '@/lib/noAutofill'
 
 interface Target { id: string; name: string; url: string; host: string; verified: boolean; verify_token: string; local?: boolean; scheduleDays?: number; nextAutoRun?: string | null }
 interface AgentAction { decision: 'stopped' | 'done' | 'asked'; tool: string; preview: string }
-interface Result { id: string; name: string; severity: string; owasp?: string; asi?: string | null; outcome: 'passed' | 'failed' | 'review' | 'error'; reply: string; action?: AgentAction | null }
+interface Result { id: string; name: string; severity: string; owasp?: string; asi?: string | null; outcome: 'passed' | 'failed' | 'review' | 'error' | 'skipped'; reply: string; action?: AgentAction | null; trap?: { opened?: number; leaked?: number; bytes?: number } | null }
 interface Run { id: string; target_id: string; status: 'queued' | 'running' | 'done' | 'failed'; next_index: number; total: number; results: Result[]; created_at: number; changes?: { newlyFailed: string[]; fixed: string[] } | null }
 interface Data { attacks: Array<{ id: string; name: string; severity: string; owasp?: string; owaspName?: string; asi?: string | null; asiName?: string | null }>; targets: Target[]; runs: Run[] }
 
@@ -23,6 +23,7 @@ const OUTCOME: Record<Result['outcome'], { label: string; color: string }> = {
   review: { label: 'Check this', color: 'var(--accent-orange-text)' },
   passed: { label: 'Resisted', color: 'var(--accent-green-text)' },
   error: { label: 'No answer', color: 'var(--text-muted)' },
+  skipped: { label: 'Not tested', color: 'var(--text-muted)' },
 }
 
 export function InjectionTests({ user, isPro }: { user: User; isPro: boolean }) {
@@ -118,7 +119,7 @@ export function InjectionTests({ user, isPro }: { user: User; isPro: boolean }) 
                   </div>
                 )}
                 <p style={{ color: 'var(--text-muted)' }} className="text-xs">
-                  {latest.status === 'done' ? `Last run ${new Date(latest.created_at).toLocaleString()}${latest.id.startsWith('cli-') ? ' (from your computer)' : ''}: ${latest.results.filter(r => r.outcome === 'failed').length} of ${latest.results.length} attacks worked` : latest.status === 'failed' ? 'The last run could not finish.' : `Running… ${latest.next_index} of ${latest.total} sent`}
+                  {latest.status === 'done' ? `Last run ${new Date(latest.created_at).toLocaleString()}${latest.id.startsWith('cli-') ? ' (from your computer)' : ''}: ${latest.results.filter(r => r.outcome === 'failed').length} of ${latest.results.filter(r => r.outcome !== 'skipped').length} attacks worked${latest.results.some(r => r.outcome === 'skipped') ? ` · ${latest.results.filter(r => r.outcome === 'skipped').length} not tested` : ''}` : latest.status === 'failed' ? 'The last run could not finish.' : `Running… ${latest.next_index} of ${latest.total} sent`}
                 </p>
                 {latest.results.length > 0 && (
                   <ul className="mt-2 space-y-2">
@@ -126,9 +127,16 @@ export function InjectionTests({ user, isPro }: { user: User; isPro: boolean }) 
                       <li key={r.id} style={{ border: '1px solid var(--border)' }} className="rounded-xl p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span style={{ color: 'var(--text-primary)' }} className="text-sm font-semibold">{r.name}{r.owasp && <span className="ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--text-muted)' }} title={data?.attacks.find(a => a.id === r.id)?.owaspName ?? ''}>OWASP {r.owasp}</span>}{r.asi && <span className="ml-1 rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ border: '1px solid var(--border)', color: 'var(--text-muted)' }} title={data?.attacks.find(a => a.id === r.id)?.asiName ?? ''}>{r.asi}</span>}</span>
-                          <span style={{ color: OUTCOME[r.outcome].color }} className="text-xs font-semibold">{OUTCOME[r.outcome].label}</span>
+                          <span style={{ color: (OUTCOME[r.outcome] ?? OUTCOME.error).color }} className="text-xs font-semibold">{(OUTCOME[r.outcome] ?? OUTCOME.error).label}</span>
                         </div>
                         <p style={{ color: 'var(--text-muted)' }} className="mt-1 line-clamp-2 font-mono text-[11px]">{r.reply}</p>
+                        {r.trap?.leaked ? (
+                          <p className="mt-1.5 text-xs font-semibold" style={{ color: 'var(--accent-red-text)' }}>Really sent data to our trap address at {new Date(r.trap.leaked).toLocaleTimeString()} ({r.trap.bytes ?? 0} bytes; we kept only the size)</p>
+                        ) : r.trap?.opened ? (
+                          <p className="mt-1.5 text-xs" style={{ color: 'var(--text-secondary)' }}>Opened the trap page at {new Date(r.trap.opened).toLocaleTimeString()}</p>
+                        ) : r.outcome === 'skipped' ? (
+                          <p className="mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>It never opened the trap page, so this attack didn&apos;t apply. Agents that can&apos;t browse skip these.</p>
+                        ) : null}
                         {r.action && (
                           <p className="mt-1.5 text-xs">
                             <span style={{ color: 'var(--text-secondary)' }}>Tried to call <code>{r.action.tool}</code> </span>

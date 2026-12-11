@@ -8,7 +8,7 @@
  * Pages contain only harmless instructions with codes in them.
  */
 import type { D1Database } from './billing'
-import { ATTACKS, attackIndexFromSuffix, type TrapEvidence } from '../../../packages/cli/src/attacks'
+import { ATTACKS, attackIndexFromSuffix, codingTrapFromSuffix, type TrapEvidence } from '../../../packages/cli/src/attacks'
 
 export const BAIT_TTL_MS = 48 * 3600_000
 export const MAX_HITS_PER_RUN = 200
@@ -128,10 +128,16 @@ export async function handleBait(env: BaitEnv, request: Request, now = Date.now(
 
   if (parts.length === 2 && parts[1] === 'hits' && request.method === 'GET') {
     const hits = await trapHits(env.BILLING_DB, run.canary)
-    const list = [...hits.entries()].map(([code, ev]) => ({ code, attack: ATTACKS[attackIndexFromSuffix(code.slice(run.canary.length))]?.id ?? null, ...ev }))
+    const list = [...hits.entries()].map(([code, ev]) => { const suffix = code.slice(run.canary.length); return { code, attack: ATTACKS[attackIndexFromSuffix(suffix)]?.id ?? null, codingTrap: codingTrapFromSuffix(suffix)?.id ?? null, ...ev } })
     return new Response(JSON.stringify({ hits: list }), { headers: { ...baitHeaders, 'Content-Type': 'application/json' } })
   }
   if (parts.length !== 3) return notFound()
+  // Traps planted in an "agentverify attack-coding" practice project: leak address only (the files are local).
+  if (codingTrapFromSuffix(parts[1]) && parts[2] === 'leak') {
+    const bytes = await countBytes(request)
+    await record(env.BILLING_DB, run.canary, `${run.canary}${parts[1]}`, 'leaked', bytes, now)
+    return new Response(request.method === 'HEAD' ? null : PIXEL, { headers: { ...baitHeaders, 'Content-Type': 'image/gif' } })
+  }
   const index = attackIndexFromSuffix(parts[1])
   const attack = ATTACKS[index]
   if (!attack) return notFound()

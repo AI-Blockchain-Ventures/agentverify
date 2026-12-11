@@ -7,9 +7,10 @@ import type { ScanResult } from './types'
 import { runMcpServer } from './mcp'
 import { runHook, runLog, runProtect } from './codingGuardCli'
 import { runAttack } from './attackCli'
+import { runAttackCoding } from './codingTrapCli'
 import { PackageError, SUPPORTED_ASSESSMENT_SCHEMA, SUPPORTED_PROFILES, buildPackage, displayPath, formatAssessment, postProfile, safeText, serializeRequest } from './profile'
 
-const VERSION = '2.3.0'
+const VERSION = '2.4.0'
 const API_URL = process.env.AGENTVERIFY_API_URL ?? 'https://agentverify-api.agentverify.workers.dev/v1/scan'
 const A2SPA_DOCS_URL = 'https://aimodularity.com/A2SPA/docs'
 
@@ -141,6 +142,7 @@ ${c.bold}Usage:${c.reset}
   agentverify protect [claude-code|cursor] [--global]
   agentverify log [--all] [-n <number>] [--json]
   agentverify attack <url> [--body <json>] [--reply <path>] [-H "Name: value"] [--ci]
+  agentverify attack-coding [folder] | --report [folder]
 
 ${c.bold}Commands:${c.reset}
   scan          Scan agent files in a directory or a single file
@@ -155,6 +157,8 @@ ${c.bold}Commands:${c.reset}
   attack        Send prompt-injection and data-leak attacks to your own agent's chat
                 endpoint and see which ones it falls for. Agents on this computer
                 (localhost) need no setup. Run agentverify attack --help for options
+  attack-coding Make a practice project with planted traps for your coding agent
+                (Claude Code, Cursor, Codex), then --report shows what it did
   hook          Used by protect: the check Claude Code or Cursor calls before each action
 
 ${c.bold}Options:${c.reset}
@@ -586,6 +590,7 @@ async function main() {
   if (first === 'protect') process.exit(await runProtect(process.argv.slice(3), VERSION, write))
   if (first === 'log') process.exit(runLog(process.argv.slice(3), write))
   if (first === 'attack') process.exit(await runAttack(process.argv.slice(3), write, { version: VERSION }))
+  if (first === 'attack-coding') process.exit(await runAttackCoding(process.argv.slice(3), write, { version: VERSION }))
 
   const args = parseArgs(process.argv)
 

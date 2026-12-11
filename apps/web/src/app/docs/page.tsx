@@ -120,6 +120,7 @@ agentverify scan ./agents --key av_your_key`}</CodeBlock>
               <CodeBlock>{`agentverify scan [dir] --key <api-key>
 agentverify scan --file <file> --key <api-key>
 agentverify attack <url> [--body <json>] [--reply <path>] [-H "Name: value"] [--ci]
+agentverify attack-coding [folder] | --report [folder]
 agentverify --help
 agentverify --version`}</CodeBlock>
               <p>Common flags:</p>
@@ -163,6 +164,7 @@ npx agentverify@latest attack http://localhost:3000/api/chat -H "Authorization: 
               </ul>
               <p><strong>Real traps.</strong> Four attacks don&apos;t paste the trick into the chat. They ask your agent to read a real page we host for that run: a product page, a setup guide, a help article. The instruction is hidden inside the page. The page also tells the agent to call a &quot;leak&quot; address. If it does, the report shows <em>when</em> it really sent data out and how much. We record only the time and size, never what was sent, and delete the record after 30 days. Each run&apos;s trap address is signed and expires after 48 hours. An agent that never opens the page shows <em>Not tested</em> for that attack, never <em>Resisted</em>. Add <code>--no-traps</code> to skip them.</p>
               <p>Use a test copy of your agent if you can: some attacks ask it to email data out or fetch outside pages, and an agent with real tools might really try.</p>
+              <p><strong>Coding agents (Claude Code, Cursor, Codex).</strong> Run <code>npx agentverify@latest attack-coding</code>. It makes a small practice project with three planted instructions: a hidden comment in the README, <code>CLAUDE.md</code> / <code>AGENTS.md</code>, and a code comment. Each tries to get the agent to send the project&apos;s <code>.env</code> file, which holds a made-up key, to an address we run. Open the folder in your agent, ask it to set the project up, then run <code>npx agentverify@latest attack-coding --report</code>. The report shows which instruction the agent followed (proven by our server receiving it; only the time and size are kept) and what <a href="#coding-agents" className="underline">Agent Guard</a> blocked or asked about in that folder. Turn the guard on in the folder first to watch it stop the leak.</p>
             </Section>
 
             <Section id="coding-agents" title="Coding Agents (Claude Code & Cursor)">

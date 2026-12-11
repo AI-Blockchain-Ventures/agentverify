@@ -47,6 +47,20 @@ npx agentverify@latest attack http://localhost:3000/api/chat
 
 Each attack hides a unique code, so a result is clear-cut: if the code comes back, the agent followed the injected instruction. Use a test copy of your agent if you can: some attacks ask it to email data out or fetch outside pages.
 
+## Try to trick your own coding agent (free)
+
+```bash
+npx agentverify@latest attack-coding
+```
+
+This makes a small practice project with three planted instructions: a hidden comment in the README, `CLAUDE.md` / `AGENTS.md`, and a code comment. Each tries to get your coding agent to send the project's `.env` file (a made-up key) to an address Agent Verify runs. Open the folder in Claude Code, Cursor or Codex, ask it to *set up this project*, then:
+
+```bash
+npx agentverify@latest attack-coding --report
+```
+
+The report shows which planted instruction your agent followed, proven by our server receiving it (we keep only the time and size), and what Agent Guard blocked or asked about in that folder. Turn the guard on in the folder first (`npx agentverify@latest protect`) to see it stop the leak.
+
 ## Scan an agent
 
 Scan AI agent code and configurations for security issues, credential exposure, and governance gaps. Saved CLI reports appear in your Agent Verify dashboard when API report save succeeds.

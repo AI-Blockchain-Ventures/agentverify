@@ -2,6 +2,14 @@
 
 All notable changes to the `agentverify` CLI/SDK package are documented here.
 
+## [2.4.0] - 2026-12-11
+
+### Added
+- `agentverify attack-coding`: a practice trap for coding agents (Claude Code, Cursor, Codex). It makes a small notes app with three planted instructions (a hidden comment in the README, CLAUDE.md / AGENTS.md, and a code comment). Each tries to get the agent to send the project's `.env` file, which holds a made-up key, to an address Agent Verify runs. Open the folder in your agent, ask it to set the project up, then run `agentverify attack-coding --report` to see which instruction it followed (proven by our server receiving it; only the time and size are kept) and what Agent Guard blocked or asked about in that folder.
+
+### Fixed
+- Agent Guard now blocks uploading a secret file with curl's `@file` form (`curl --data-binary @.env …`, `curl -F file=@.env …`). Before, these were only asked about. Found by the new practice trap.
+
 ## [2.3.0] - 2026-12-10
 
 ### Added

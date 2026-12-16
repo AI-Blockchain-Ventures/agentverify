@@ -19,6 +19,8 @@ import { isSlackWebhookUrl, loadAlertSettings } from './alerts'
 export type RedteamEnv = BillingEnv & VcsEnv & { RESEND_API_KEY?: string; ALERT_FROM_EMAIL?: string; PUBLIC_API_URL?: string }
 
 export const MAX_RUNS_PER_DAY = 5
+/** Free accounts can run the test from the website once a day (2.5): the easiest way to try it, still ownership-checked. */
+export const FREE_RUNS_PER_DAY = 1
 export const PROMPTS_PER_TICK = 4
 const TIMEOUT_MS = 20_000
 const MAX_READ = 64 * 1024
@@ -214,7 +216,7 @@ export async function deleteTarget(db: D1Database, uid: string, id: string) {
 
 export async function startRun(env: RedteamEnv, uid: string, targetId: string, now = Date.now()): Promise<{ status: number; body: unknown }> {
   const db = env.BILLING_DB!
-  if (!hasProFeatures((await checkScanQuota(env, uid)).plan)) return { status: 402, body: { error: 'Prompt-injection tests are included with Agent Verify Pro.', upgradeUrl: 'https://aimodularity.com/agentverify/pricing/' } }
+  const pro = hasProFeatures((await checkScanQuota(env, uid)).plan)
   const t = await db.prepare('SELECT verified_at, verify_token, url FROM redteam_targets WHERE id = ? AND uid = ?').bind(targetId, uid).first<{ verified_at: number | null; verify_token: string; url: string }>()
   if (!t) return { status: 404, body: { error: 'Not found' } }
   if (t.verify_token === LOCAL_TOKEN) return { status: 400, body: { error: runLocally(t.url) } }
@@ -222,6 +224,7 @@ export async function startRun(env: RedteamEnv, uid: string, targetId: string, n
   const active = await db.prepare("SELECT id FROM redteam_runs WHERE target_id = ? AND status IN ('queued','running')").bind(targetId).first()
   if (active) return { status: 409, body: { error: 'A test is already running for this agent.' } }
   const today = (await db.prepare("SELECT COUNT(*) AS n FROM redteam_runs WHERE uid = ? AND created_at >= ? AND id NOT LIKE 'cli-%'").bind(uid, now - 86400_000).first<{ n: number }>())?.n ?? 0
+  if (!pro && today >= FREE_RUNS_PER_DAY) return { status: 402, body: { error: `The free plan includes ${FREE_RUNS_PER_DAY} test run a day. Pro includes ${MAX_RUNS_PER_DAY} a day and weekly re-tests.`, upgradeUrl: 'https://aimodularity.com/agentverify/pricing/' } }
   if (today >= MAX_RUNS_PER_DAY) return { status: 429, body: { error: `Up to ${MAX_RUNS_PER_DAY} test runs a day.` } }
   const id = rid()
   const canary = `AV-${rid(4).toUpperCase()}`

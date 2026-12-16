@@ -5,7 +5,8 @@ import { APP_VERSION_SHORT } from '@/lib/release'
 const columns: Array<{ title: string; links: Array<{ href: string; label: string; external?: boolean }> }> = [
   { title: 'Product', links: [
     { href: '/developers#github-app', label: 'PR checks' },
-    { href: '/claude-code-cursor-guard', label: 'Claude Code & Cursor guard' },
+    { href: '/claude-code-cursor-guard', label: 'Coding agent guard' },
+    { href: '/attack-test', label: 'Attack test your agent' },
     { href: '/developers#guard', label: 'Agent Guard' },
     { href: '/agentspoofed', label: 'Live demo' },
     { href: '/report/demo', label: 'Sample report' },

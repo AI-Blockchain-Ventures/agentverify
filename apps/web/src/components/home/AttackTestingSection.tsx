@@ -7,8 +7,8 @@ const cards: Array<{ label: string; title: string; body: string; code: string; h
     title: 'Attack your own agent',
     body: '21 prompt-injection and data-leak attacks, mapped to OWASP, some hidden in real web pages. If your agent falls for one and calls our trap address, you get the proof.',
     code: 'npx agentverify attack http://localhost:3000/chat',
-    href: '/docs#attack-testing',
-    cta: 'How attack tests work',
+    href: '/attack-test',
+    cta: 'Test from the website, free',
   },
   {
     label: 'Coding agents',

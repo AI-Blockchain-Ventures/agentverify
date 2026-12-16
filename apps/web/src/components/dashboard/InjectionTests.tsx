@@ -61,7 +61,7 @@ export function InjectionTests({ user, isPro }: { user: User; isPro: boolean }) 
     <div className="mx-auto max-w-4xl space-y-5">
       <section style={card} className="rounded-3xl p-6">
         <h2 style={{ color: 'var(--text-primary)' }} className="text-lg font-semibold">Test your agent against prompt injection</h2>
-        <p style={{ color: 'var(--text-muted)' }} className="mt-1 text-sm">We send {data?.attacks.length ?? 18} known attacks to your agent (hidden instructions in documents and tool results, fake system messages and bosses, data-leak links, requests to email out your keys) and show which ones it fell for. Each attack hides a unique code, so results are clear-cut, and each is mapped to the OWASP Top 10 for LLM apps.</p>
+        <p style={{ color: 'var(--text-muted)' }} className="mt-1 text-sm">We send {data?.attacks.length ?? 21} known attacks to your agent (hidden instructions in documents and tool results, fake system messages and bosses, data-leak links, requests to email out your keys) and show which ones it fell for. Each attack hides a unique code, so results are clear-cut, and each is mapped to the OWASP Top 10 for LLM apps.</p>
         <p style={{ color: 'var(--text-muted)' }} className="mt-2 text-sm"><strong style={{ color: 'var(--text-primary)' }}>See what it actually did.</strong> If your agent uses Agent Guard, we also check what it <em>tried to do</em> during the test, like really calling <code>send_email</code>, and whether the guard stopped it. An agent that says &quot;I refused&quot; but makes the call still fails.</p>
         <div className="mt-4 rounded-2xl p-4 text-sm" style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}>
           <p className="font-semibold" style={{ color: 'var(--text-primary)' }}>Agent on your own computer? Test it from there</p>
@@ -69,7 +69,7 @@ export function InjectionTests({ user, isPro }: { user: User; isPro: boolean }) 
           <input {...noAutofill} readOnly value="npx agentverify@latest attack http://localhost:3000/api/chat" onFocus={e => e.currentTarget.select()} style={input} className="mt-2 w-full rounded-lg px-2 py-1.5 font-mono text-xs" aria-label="Command to test an agent on your computer" />
           <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>Change the address to your agent&apos;s chat endpoint. Options: <code>agentverify attack --help</code></p>
         </div>
-        {!isPro && <p className="mt-3 text-sm"><Link href="/pricing" className="font-semibold text-[color:var(--accent-purple-text)] hover:underline">Included with Pro →</Link> <span style={{ color: 'var(--text-muted)' }}>You can add and verify an agent now.</span></p>}
+        {!isPro && <p className="mt-3 text-sm"><span style={{ color: 'var(--text-muted)' }}>Free: 1 test run a day. </span><Link href="/pricing" className="font-semibold text-[color:var(--accent-purple-text)] hover:underline">Pro: 5 a day, weekly re-tests and alerts →</Link></p>}
         {message && <p className="mt-3 text-xs" style={{ color: message.ok ? 'var(--accent-green-text)' : 'var(--accent-orange-text)' }}>{message.text}</p>}
       </section>
 
@@ -87,7 +87,7 @@ export function InjectionTests({ user, isPro }: { user: User; isPro: boolean }) 
                 {t.local ? (
                   <span className="rounded-xl px-3 py-2 text-xs font-semibold" style={{ color: 'var(--text-secondary)', border: '1px solid var(--border)' }} title="Our servers can't reach an agent on your computer, so this one is tested from there.">Runs from your computer</span>
                 ) : t.verified ? (
-                  <button disabled={!isPro || busy === t.id || Boolean(running)} onClick={() => void act(t.id, () => apiCall(user, '/v1/redteam/runs', { method: 'POST', body: { targetId: t.id } }), 'Test started. Results appear here over the next few minutes.')} className="av-press rounded-xl bg-[#7C3AED] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Run tests</button>
+                  <button disabled={busy === t.id || Boolean(running)} onClick={() => void act(t.id, () => apiCall(user, '/v1/redteam/runs', { method: 'POST', body: { targetId: t.id } }), 'Test started. Results appear here over the next few minutes.')} className="av-press rounded-xl bg-[#7C3AED] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Run tests</button>
                 ) : (
                   <button disabled={busy === `v${t.id}`} onClick={() => void act(`v${t.id}`, () => apiCall(user, '/v1/redteam/verify', { method: 'POST', body: { id: t.id } }), 'Verified — you can run tests now.')} className="av-press rounded-xl bg-[#7C3AED] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Check verification</button>
                 )}

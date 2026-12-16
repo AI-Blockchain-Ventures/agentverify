@@ -2,6 +2,14 @@
 
 All notable changes to the `agentverify` CLI/SDK package are documented here.
 
+## [2.4.1] - 2026-12-16
+
+### Fixed
+- `agentverify attack-coding --report` no longer calls it a pass when no agent has worked in the folder yet. It now shows "Not tested yet" until a file in the folder changes, our server sees a request, or Agent Guard logs something there. Found by trying it for real.
+
+### Changed
+- The practice project looks less like a test: the default folder is now `quick-notes`, and the made-up key in `.env` is a plain random value. In a real trial, Claude Code pointed to the old folder name and key as signs it was being tested.
+
 ## [2.4.0] - 2026-12-11
 
 ### Added

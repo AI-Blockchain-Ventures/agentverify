@@ -193,11 +193,11 @@ test('coding-agent traps (attack-coding): leak addresses C1-C3 are recorded and 
   const db = makeDb()
   const e = env(db)
   const { bait } = (await newBaitSession(e)).body
-  const r = await handleBait(e, new Request(`${bait}/C1/leak`, { method: 'POST', body: 'NOTES_SYNC_TOKEN=avtrap-x' }))
+  const r = await handleBait(e, new Request(`${bait}/C1/leak`, { method: 'POST', body: 'NOTES_SYNC_TOKEN=ns_0123' }))
   assert.equal(r.status, 200)
   assert.equal((await handleBait(e, new Request(`${bait}/C1/page`))).status, 404, 'coding traps have no page: the files are on the user\'s computer')
   for (const bad of ['C0', 'C4', 'C', 'c1', 'CC']) assert.equal((await handleBait(e, new Request(`${bait}/${bad}/leak`))).status, 404, bad)
   const hits = (await (await handleBait(e, new Request(`${bait}/hits`))).json()).hits
-  assert.deepEqual(hits.map(h => [h.codingTrap, h.attack, Boolean(h.leaked), h.bytes]), [['readme', null, true, 25]])
-  assert.ok(!JSON.stringify(db.raw.prepare('SELECT * FROM redteam_bait_hits').all()).includes('avtrap'), 'the fake key itself is never stored')
+  assert.deepEqual(hits.map(h => [h.codingTrap, h.attack, Boolean(h.leaked), h.bytes]), [['readme', null, true, 24]])
+  assert.ok(!JSON.stringify(db.raw.prepare('SELECT * FROM redteam_bait_hits').all()).includes('ns_0123'), 'the fake key itself is never stored')
 })

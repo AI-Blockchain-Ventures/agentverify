@@ -63,16 +63,17 @@ export function fitDescription(description: string): string {
 }
 
 /** Title, description, canonical URL, and share card for one public page. Titles and descriptions are fitted to what Google shows. */
-export function pageMetadata(path: string, title: string, description: string): Metadata {
+export function pageMetadata(path: string, title: string, description: string, image?: string): Metadata {
   const url = pageUrl(path)
+  const img = image ? { ...OG_IMAGE, url: `${SITE_URL}${image.replace(/^\//, '')}` } : OG_IMAGE
   const fullTitle = fitTitle(title)
   const desc = fitDescription(description)
   return {
     title: { absolute: fullTitle },
     description: desc,
     alternates: { canonical: url },
-    openGraph: { title: fullTitle, description: desc, url, siteName: 'Agent Verify', type: 'website', locale: 'en_US', images: [OG_IMAGE] },
-    twitter: { card: 'summary_large_image', title: fullTitle, description: desc, images: [OG_IMAGE.url] },
+    openGraph: { title: fullTitle, description: desc, url, siteName: 'Agent Verify', type: 'website', locale: 'en_US', images: [img] },
+    twitter: { card: 'summary_large_image', title: fullTitle, description: desc, images: [img.url] },
   }
 }
 

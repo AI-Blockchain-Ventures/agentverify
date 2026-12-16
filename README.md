@@ -20,8 +20,10 @@ or what it's *allowed to do*.
   seconds (Pro).
 - **Every pull request checked** on GitHub, GitLab and Bitbucket, plus a CLI and GitHub Action
   that can block risky merges.
-- **Prompt-injection tests** against your own running agent, so you see which attacks it falls
-  for (Pro).
+- **Attack-test your own agents, free:** `npx agentverify attack <url>` sends 21 prompt-injection
+  and data-leak attacks to your chat agent, some hidden in real trap pages, and shows proof when it
+  falls for one. `npx agentverify attack-coding` makes a practice project that tries to trick
+  Claude Code, Cursor or Codex into leaking a fake key.
 - **Guard for AI coding agents (Claude Code and Cursor), free:** one command in your project
   checks every command, file read, file edit and MCP tool call before it runs. Reading `.env`
   and SSH keys, sending secrets out, wiping folders and force-pushing to main are blocked;
@@ -36,6 +38,12 @@ or what it's *allowed to do*.
 
 ```bash
 npx agentverify@latest protect
+```
+
+**Or install Agent Guard as a Claude Code plugin** (type this in Claude Code):
+
+```
+/plugin install agent-guard --marketplace AI-Blockchain-Ventures/agentverify
 ```
 
 **Scan an agent:** [free in your browser](https://aimodularity.com/agentverify/) (your first scan

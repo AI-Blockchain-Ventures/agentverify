@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { APP_VERSION_SHORT } from '@/lib/release'
 import { openAsk } from '@/components/ask/askEvents'
 
 interface HeroProps {
@@ -20,11 +21,11 @@ export function Hero({ openAuth }: HeroProps) {
       <div className="av-container grid items-center gap-10 py-14 md:py-20 lg:grid-cols-[1.1fr_1fr] lg:gap-14 2xl:gap-20 2xl:py-24">
         <div>
           <Link
-            href="/claude-code-cursor-guard"
+            href="/whats-new"
             style={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
             className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium"
           >
-            <span className="font-semibold text-[color:var(--accent-purple-text)]">New</span> Agent Verify 2.1 · Guard for Claude Code &amp; Cursor →
+            <span className="font-semibold text-[color:var(--accent-purple-text)]">New</span> Agent Verify {APP_VERSION_SHORT.slice(1)} · Claude Code plugin and attack tests →
           </Link>
 
           <h1 style={{ color: 'var(--text-primary)' }} className="mt-5 text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl xl:text-[56px] 2xl:text-[64px]">

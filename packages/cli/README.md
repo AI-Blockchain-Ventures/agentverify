@@ -16,6 +16,14 @@ From then on, every command, file read, file edit and MCP tool call that Claude 
 - **Asks you first:** installing packages, deploys, pushing to main, CI edits, and MCP tools that delete, pay or send.
 - **Untouched:** normal work like running tests and editing code.
 
+**Using Claude Code?** You can install the same guard as a plugin instead, for every project on your computer. Type this in Claude Code, then start a new session:
+
+```
+/plugin install agent-guard --marketplace AI-Blockchain-Ventures/agentverify
+```
+
+On Claude Code older than 2.1.275: `/plugin marketplace add AI-Blockchain-Ventures/agentverify`, then `/plugin install agent-guard@agentverify`. The plugin adds `/agent-guard:log` and `/agent-guard:test`, and steps aside in projects that already use `protect`, so nothing is checked twice.
+
 `protect` writes `.claude/settings.json`, `.cursor/hooks.json` and a team rules file, `.agentverify/policy.json`, that you can commit so everyone on the project gets the same rules. Set `AGENTVERIFY_API_KEY` to see every decision on your [Agent Guard dashboard](https://aimodularity.com/agentverify/dashboard/?tab=guard), set company rules once for every developer, and approve risky steps from your phone.
 
 ### See what was blocked

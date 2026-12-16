@@ -2,8 +2,9 @@
  * Release metadata for the web app. APP_VERSION is the single place the UI reads Agent Verify's
  * version from (sidebar badge, settings, footer) — bump it together with package.json.
  */
-export const APP_VERSION = '2.4.1'
-export const APP_VERSION_SHORT = 'v2.1'
+export const APP_VERSION = '2.5.0'
+/** "v2.5" from APP_VERSION, so the badge can never fall behind the real version again (it sat at v2.1 through 2.4). */
+export const APP_VERSION_SHORT = `v${APP_VERSION.split('.').slice(0, 2).join('.')}`
 
 /**
  * Finding codes first produced by the v1.6 scanner, used only to show a "New in v1.6" tag.

@@ -182,7 +182,7 @@ export async function loadCompanyPolicy(opts: { now?: number; fetchImpl?: typeof
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 1500)
   try {
-    const res = await (opts.fetchImpl ?? fetch)(`${API_BASE}/v1/guard/policy`, { signal: ctrl.signal, headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'agentverify-coding-guard/2.4.1' } })
+    const res = await (opts.fetchImpl ?? fetch)(`${API_BASE}/v1/guard/policy`, { signal: ctrl.signal, headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'agentverify-coding-guard/2.5.0' } })
     if (res.ok) {
       const body = (await res.json()) as { policy?: CompanyPolicyFile | null }
       const policy = body && typeof body.policy === 'object' ? body.policy ?? null : null
@@ -212,7 +212,7 @@ export async function requestRemoteApproval(req: { agent: string; tool: string; 
   const f = opts.fetchImpl ?? fetch
   const now = opts.now ?? Date.now
   const sleep = opts.sleep ?? (ms => new Promise(r => setTimeout(r, ms)))
-  const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'User-Agent': 'agentverify-coding-guard/2.4.1' }
+  const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'User-Agent': 'agentverify-coding-guard/2.5.0' }
   const call = async (path: string, init: RequestInit = {}) => {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), 5000)
@@ -272,13 +272,32 @@ async function logActivity(target: HookTarget, actions: AgentAction[], verdict: 
   try {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), 1500)
-    const res = await fetch(`${API_BASE}/v1/guard/events`, { method: 'POST', signal: ctrl.signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'User-Agent': 'agentverify-coding-guard/2.4.1' }, body: JSON.stringify({ events: batch.slice(-100) }) })
+    const res = await fetch(`${API_BASE}/v1/guard/events`, { method: 'POST', signal: ctrl.signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'User-Agent': 'agentverify-coding-guard/2.5.0' }, body: JSON.stringify({ events: batch.slice(-100) }) })
     clearTimeout(t)
     if (res.ok && existsSync(QUEUE)) unlinkSync(QUEUE)
   } catch { /* offline: the queue is kept and sent next time */ }
 }
 
-export async function runHook(target: string | undefined): Promise<number> {
+/**
+ * True when Claude Code settings for this folder (or any folder above it, or the user's own settings) already run
+ * the guard through `agentverify protect`. The Claude Code plugin then stays out of the way, so each action is
+ * checked once, not twice (twice would mean two approval prompts for the same command).
+ */
+export function protectHookInstalled(cwd: string, home: string = homedir()): boolean {
+  const files: string[] = []
+  for (let dir = resolve(cwd), i = 0; i < 40; i++) {
+    files.push(join(dir, '.claude', 'settings.json'), join(dir, '.claude', 'settings.local.json'))
+    const up = dirname(dir)
+    if (up === dir) break
+    dir = up
+  }
+  files.push(join(home, '.claude', 'settings.json'), join(home, '.claude', 'settings.local.json'))
+  return files.some(f => {
+    try { return /hook claude-code(?! --plugin)/.test(readFileSync(f, 'utf8')) } catch { return false }
+  })
+}
+
+export async function runHook(target: string | undefined, opts: { plugin?: boolean; home?: string } = {}): Promise<number> {
   if (target !== 'claude-code' && target !== 'cursor') {
     process.stderr.write('Usage: agentverify hook <claude-code|cursor>   (called by the coding agent; reads the action on stdin)\n')
     return 1
@@ -290,6 +309,7 @@ export async function runHook(target: string | undefined): Promise<number> {
     return 0
   }
   const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd()
+  if (opts.plugin && target === 'claude-code' && protectHookInstalled(cwd, opts.home)) return 0
   startedByCursor = typeof input.cursor_version === 'string'
   const { file } = loadPolicyFile(cwd)
   const company = await loadCompanyPolicy()

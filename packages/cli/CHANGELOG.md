@@ -2,7 +2,17 @@
 
 All notable changes to the `agentverify` CLI/SDK package are documented here.
 
-## [2.4.1] - 2026-12-16
+## [2.5.0] - 2026-12-16
+
+### Added
+- **Agent Guard as a Claude Code plugin.** Type `/plugin install agent-guard --marketplace AI-Blockchain-Ventures/agentverify` in Claude Code. It runs the same checks as `protect` on every project on your computer, and adds `/agent-guard:log` and `/agent-guard:test`. In a project that already has the guard from `protect`, the plugin steps aside, so each action is checked once.
+- `agentverify hook claude-code --plugin` (used by the plugin).
+
+### Changed
+- Website: the version badge now follows the real version (it was stuck at 2.1), the home page shows attack testing and the plugin, and What's new covers 2.2 to 2.5.
+- Includes the 2.4.1 fixes below; 2.4.1 itself was not published.
+
+## [2.4.1] - 2026-12-16 (not published; included in 2.5.0)
 
 ### Fixed
 - `agentverify attack-coding --report` no longer calls it a pass when no agent has worked in the folder yet. It now shows "Not tested yet" until a file in the folder changes, our server sees a request, or Agent Guard logs something there. Found by trying it for real.

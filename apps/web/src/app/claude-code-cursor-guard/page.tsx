@@ -75,6 +75,8 @@ export default function GuardPage() {
         </p>
         <div className="mt-7 max-w-xl"><CodeBlock code="npx agentverify@latest protect" label="Run once in your project folder" /></div>
         <p style={{ color: 'var(--text-muted)' }} className="mt-3 text-sm">Then fully restart Claude Code or Cursor. That&apos;s it.</p>
+        <p style={{ color: 'var(--text-secondary)' }} className="mt-6 text-sm font-semibold">Using Claude Code? Install it as a plugin instead, for every project at once:</p>
+        <div className="mt-2 max-w-xl"><CodeBlock code="/plugin install agent-guard --marketplace AI-Blockchain-Ventures/agentverify" label="Type this in Claude Code" /></div>
 
         <section className="mt-12 grid gap-4 md:grid-cols-3" aria-label="What the guard does">
           <div style={card} className="rounded-3xl p-5">

@@ -10,7 +10,7 @@ import { runAttack } from './attackCli'
 import { runAttackCoding } from './codingTrapCli'
 import { PackageError, SUPPORTED_ASSESSMENT_SCHEMA, SUPPORTED_PROFILES, buildPackage, displayPath, formatAssessment, postProfile, safeText, serializeRequest } from './profile'
 
-const VERSION = '2.4.1'
+const VERSION = '2.5.0'
 const API_URL = process.env.AGENTVERIFY_API_URL ?? 'https://agentverify-api.agentverify.workers.dev/v1/scan'
 const A2SPA_DOCS_URL = 'https://aimodularity.com/A2SPA/docs'
 
@@ -586,7 +586,7 @@ async function runProfile(args: ReturnType<typeof parseArgs>): Promise<void> {
 async function main() {
   // Coding-agent guard commands take their own arguments and must stay fast and quiet.
   const first = process.argv[2]
-  if (first === 'hook') process.exit(await runHook(process.argv[3]))
+  if (first === 'hook') process.exit(await runHook(process.argv[3], { plugin: process.argv.includes('--plugin') }))
   if (first === 'protect') process.exit(await runProtect(process.argv.slice(3), VERSION, write))
   if (first === 'log') process.exit(runLog(process.argv.slice(3), write))
   if (first === 'attack') process.exit(await runAttack(process.argv.slice(3), write, { version: VERSION }))

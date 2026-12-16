@@ -174,6 +174,10 @@ npx agentverify@latest protect              # Claude Code and Cursor
 npx agentverify@latest protect claude-code  # just one of them
 npx agentverify@latest protect --global     # every project on this machine`}</CodeBlock>
               <p>This adds a hook to <code>.claude/settings.json</code> and <code>.cursor/hooks.json</code>, and creates a rules file at <code>.agentverify/policy.json</code>. Commit all three so the whole team is covered. Start a new agent session afterwards: agents load hooks when a session starts.</p>
+              <p><strong>Or install it as a Claude Code plugin</strong> (Claude Code only; covers every project on this computer). Type this in Claude Code:</p>
+              <CodeBlock>{`/plugin install agent-guard --marketplace AI-Blockchain-Ventures/agentverify`}</CodeBlock>
+              <p>On Claude Code older than 2.1.275, use two steps instead: <code>/plugin marketplace add AI-Blockchain-Ventures/agentverify</code>, then <code>/plugin install agent-guard@agentverify</code>.</p>
+              <p>Then start a new session. The plugin runs the same checks with the default rules, and adds two commands: <code>/agent-guard:log</code> shows what it blocked or asked about, and <code>/agent-guard:test</code> makes the practice trap. If a project also has the guard from <code>protect</code>, the plugin steps aside there, so nothing is checked twice. Use <code>protect</code> when you want the rules committed for your whole team, or for Cursor.</p>
               <p>What it does out of the box:</p>
               <table className="w-full border-collapse text-xs">
                 <thead>

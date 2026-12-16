@@ -29,9 +29,9 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsup src/cli.ts src/sdk.ts src/guard.ts src/codingGuard.ts src/codingGuardCli.ts src/attacks.ts src/attackCli.ts src/codingTrapCli.ts --format cjs,esm --dts --clean",
+    "build": "tsup src/cli.ts src/sdk.ts src/guard.ts src/codingGuard.ts src/codingGuardCli.ts src/attacks.ts src/attackCli.ts src/codingTrapCli.ts src/startCli.ts --format cjs,esm --dts --clean",
     "dev": "tsup src/cli.ts src/sdk.ts src/guard.ts src/codingGuard.ts --format cjs,esm --dts --watch",
-    "test": "npm run build && node test/cli.test.mjs && node --test test/profile.test.mjs test/mcp.test.mjs test/guard.test.mjs test/codingGuard.test.mjs test/guardLog.test.mjs test/secretLiteral.test.mjs test/attack.test.mjs test/codingTrap.test.mjs test/plugin.test.mjs",
+    "test": "npm run build && node test/cli.test.mjs && node --test test/profile.test.mjs test/mcp.test.mjs test/guard.test.mjs test/codingGuard.test.mjs test/guardLog.test.mjs test/secretLiteral.test.mjs test/attack.test.mjs test/codingTrap.test.mjs test/plugin.test.mjs test/start.test.mjs",
     "prepublishOnly": "npm run build"
   },
   "engines": {

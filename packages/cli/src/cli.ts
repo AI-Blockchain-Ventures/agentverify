@@ -8,6 +8,7 @@ import { runMcpServer } from './mcp'
 import { runHook, runLog, runProtect } from './codingGuardCli'
 import { runAttack } from './attackCli'
 import { runAttackCoding } from './codingTrapCli'
+import { runStart, terminalAsk } from './startCli'
 import { PackageError, SUPPORTED_ASSESSMENT_SCHEMA, SUPPORTED_PROFILES, buildPackage, displayPath, formatAssessment, postProfile, safeText, serializeRequest } from './profile'
 
 const VERSION = '2.5.0'
@@ -136,6 +137,7 @@ ${c.bold}${c.cyan}Agent Verify${c.reset} ${c.gray}v${VERSION}${c.reset}
 ${c.gray}Execution trust analysis for AI agents${c.reset}
 
 ${c.bold}Usage:${c.reset}
+  agentverify                 set up Agent Guard and test it (start here)
   agentverify scan [dir] --key <api-key>
   agentverify scan --file <file> --key <api-key>
   agentverify mcp
@@ -145,6 +147,8 @@ ${c.bold}Usage:${c.reset}
   agentverify attack-coding [folder] | --report [folder]
 
 ${c.bold}Commands:${c.reset}
+  start         The setup guide (also what plain "agentverify" runs): turns the guard on
+                for Claude Code and Cursor and shows it blocking a key leak. --yes, --here, --test
   scan          Scan agent files in a directory or a single file
   mcp           Run as an MCP server so Claude Code, Cursor, VS Code and other AI
                 tools can scan agents while you code (reads AGENTVERIFY_API_KEY)
@@ -591,6 +595,9 @@ async function main() {
   if (first === 'log') process.exit(runLog(process.argv.slice(3), write))
   if (first === 'attack') process.exit(await runAttack(process.argv.slice(3), write, { version: VERSION }))
   if (first === 'attack-coding') process.exit(await runAttackCoding(process.argv.slice(3), write, { version: VERSION }))
+  // No arguments in a terminal: the setup guide. (Scripts and pipes still get the help text.)
+  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
+  if (first === 'start' || (first === undefined && interactive)) process.exit(await runStart(first === 'start' ? process.argv.slice(3) : [], write, { version: VERSION, ask: interactive ? terminalAsk : null }))
 
   const args = parseArgs(process.argv)
 

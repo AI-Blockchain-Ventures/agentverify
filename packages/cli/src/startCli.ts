@@ -1,7 +1,7 @@
 /**
  * `npx agentverify` with no arguments (or `agentverify start`): a short setup guide.
  *
- * 1. Finds the AI coding agents on this computer (Claude Code, Cursor).
+ * 1. Finds the AI coding agents on this computer (Claude Code, Cursor, Codex).
  * 2. Turns Agent Guard on for them: every project (default) or just this folder.
  * 3. Runs a self-test: real guard checks on five actions, so people see it block a key leak before they trust it.
  * 4. Says what to do next.
@@ -27,13 +27,14 @@ export interface StartOptions {
   runHook?: (input: object) => { stdout: string; status: number | null }
 }
 
-export interface Agent { id: 'claude-code' | 'cursor'; name: string; found: boolean }
+export interface Agent { id: 'claude-code' | 'cursor' | 'codex'; name: string; found: boolean }
 
 /** Which coding agents this computer seems to have, from the folders they create in the home folder. */
 export function findAgents(home: string = homedir()): Agent[] {
   return [
     { id: 'claude-code', name: 'Claude Code', found: existsSync(join(home, '.claude')) || existsSync(join(home, '.claude.json')) },
     { id: 'cursor', name: 'Cursor', found: existsSync(join(home, '.cursor')) },
+    { id: 'codex', name: 'Codex', found: existsSync(join(home, '.codex')) },
   ]
 }
 
@@ -109,8 +110,9 @@ export async function runStart(argv: string[], write: (line: string) => void, op
   if (!testOnly) {
     const agents = findAgents(home)
     const found = agents.filter(a => a.found)
-    const targets = found.length ? found : agents
-    write(found.length ? `Found: ${found.map(a => a.name).join(' and ')}` : gray('No Claude Code or Cursor settings found yet, so setting up both (it takes effect once you use them).'))
+    const targets = found.length ? found : agents.filter(a => a.id !== 'codex')
+    const list = (names: string[]) => names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+    write(found.length ? `Found: ${list(found.map(a => a.name))}` : gray('No Claude Code, Cursor or Codex settings found yet, so setting up Claude Code and Cursor (it takes effect once you use them).'))
     let here = argv.includes('--here')
     if (!here && ask) {
       write('')
@@ -148,7 +150,8 @@ export async function runStart(argv: string[], write: (line: string) => void, op
     return 1
   }
   write(green(testOnly ? 'Agent Guard is working.' : `You're protected: Agent Guard is on for ${protectedWhere}.`))
-  if (!testOnly) write(gray('Start a new Claude Code or Cursor session so it loads the guard.'))
+  if (!testOnly) write(gray('Start a new Claude Code, Cursor or Codex session so it loads the guard.'))
+  if (!testOnly && findAgents(home).some(a => a.id === 'codex' && a.found)) write(gray('Codex: type /hooks once in Codex and approve the Agent Verify hook (Codex asks for every new hook).'))
   write('')
   write(bold('Next:'))
   write(`  See what it blocked:                 npx agentverify@latest log`)

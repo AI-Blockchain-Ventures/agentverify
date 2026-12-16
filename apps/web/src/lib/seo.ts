@@ -89,7 +89,7 @@ export const SOFTWARE_LD = {
   applicationCategory: 'SecurityApplication',
   operatingSystem: 'Windows, macOS, Linux, Web',
   url: SITE_URL,
-  description: 'Security for AI agents: a guard for Claude Code and Cursor that blocks risky commands before they run, plus a scanner for agent code, tools and MCP configs.',
+  description: 'Security for AI agents: a guard for Claude Code, Cursor and Codex that blocks risky commands before they run, plus a scanner for agent code, tools and MCP configs.',
   publisher: ORGANIZATION_LD,
 }
 

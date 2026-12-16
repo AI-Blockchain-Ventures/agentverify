@@ -141,14 +141,14 @@ ${c.bold}Usage:${c.reset}
   agentverify scan [dir] --key <api-key>
   agentverify scan --file <file> --key <api-key>
   agentverify mcp
-  agentverify protect [claude-code|cursor] [--global]
+  agentverify protect [claude-code|cursor|codex] [--global]
   agentverify log [--all] [-n <number>] [--json]
   agentverify attack <url> [--body <json>] [--reply <path>] [-H "Name: value"] [--ci]
   agentverify attack-coding [folder] | --report [folder]
 
 ${c.bold}Commands:${c.reset}
   start         The setup guide (also what plain "agentverify" runs): turns the guard on
-                for Claude Code and Cursor and shows it blocking a key leak. --yes, --here, --test
+                for Claude Code, Cursor and Codex and shows it blocking a key leak. --yes, --here, --test
   scan          Scan agent files in a directory or a single file
   mcp           Run as an MCP server so Claude Code, Cursor, VS Code and other AI
                 tools can scan agents while you code (reads AGENTVERIFY_API_KEY)

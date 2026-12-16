@@ -1,14 +1,22 @@
 # agentverify
 
-**Security for AI agents: a guard for Claude Code and Cursor, plus a scanner, CLI and SDK.**
+**Security for AI agents: a guard for Claude Code, Cursor and Codex, plus a scanner, CLI and SDK.**
 
 ## Protect your project from your AI coding agent (free)
 
-Run this once in your project folder:
+The easiest way: run this and follow the two-question setup. It finds Claude Code, Cursor and Codex, turns the guard on, and shows it blocking a fake key leak:
+
+```bash
+npx agentverify
+```
+
+Or set it up for one project folder yourself:
 
 ```bash
 npx agentverify@latest protect
 ```
+
+**Codex:** `protect codex` (or the setup guide) writes `.codex/hooks.json`. Type `/hooks` in Codex once and approve it. Codex hooks can't pause to ask you, so actions the guard would ask about are blocked with instructions, unless `.agentverify/policy.json` sets `"whenUnattended": "allow"`.
 
 From then on, every command, file read, file edit and MCP tool call that Claude Code or Cursor makes is checked before it runs:
 

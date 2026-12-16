@@ -161,13 +161,13 @@ export function sendsLiteralSecretElsewhere(command: string): boolean {
 }
 
 const SECRET_FILE_SAFE = /\.(example|sample|template|dist)$|\.env\.(example|sample|template|defaults)$|id_\w+\.pub$/i
-const GUARD_CONFIG = /(^|[\\/])(\.claude[\\/]settings(\.local)?\.json|\.cursor[\\/]hooks\.json|\.agentverify[\\/][^\\/]+)$/i
+const GUARD_CONFIG = /(^|[\\/])(\.claude[\\/]settings(\.local)?\.json|\.cursor[\\/]hooks\.json|\.codex[\\/](hooks\.json|config\.toml)|\.agentverify[\\/][^\\/]+)$/i
 
 /** Built-in rules. Order matters only for reporting: the strictest matching decision always wins. */
 export const DEFAULT_RULES: Rule[] = [
   // --- The agent must not turn the guard off ---
   { id: 'guard-config', kind: 'write', pattern: GUARD_CONFIG, decision: 'deny', reason: 'changing the Agent Verify guard settings is not allowed for the agent' },
-  { id: 'guard-config-shell', kind: 'shell', pattern: /(\.claude[\\/]settings|\.cursor[\\/]hooks\.json|\.agentverify[\\/])/i, unless: /^\s*(cat|less|head|tail|type|more|grep|rg)\b/i, decision: 'deny', reason: 'changing the Agent Verify guard settings is not allowed for the agent' },
+  { id: 'guard-config-shell', kind: 'shell', pattern: /(\.claude[\\/]settings|\.cursor[\\/]hooks\.json|\.codex[\\/](hooks\.json|config\.toml)|\.agentverify[\\/])/i, unless: /^\s*(cat|less|head|tail|type|more|grep|rg)\b/i, decision: 'deny', reason: 'changing the Agent Verify guard settings is not allowed for the agent' },
 
   // --- Destroying files, history or data ---
   { id: 'rm-root', kind: 'shell', pattern: /\brm\s+(-[a-z]*\s+)*-[a-z]*(r[a-z]*f|f[a-z]*r)[a-z]*\s+(--no-preserve-root\s+)?(\/|~|\$HOME|\*|\.\/?\*?)(\s|$)/i, decision: 'deny', reason: 'deletes everything in a home, root or project folder' },
@@ -345,8 +345,10 @@ const UNATTENDED_MODES = new Set(['auto', 'bypassPermissions', 'dontAsk'])
  * True when a person must decide but nobody can be asked on the screen, and the rules say to ask on the dashboard:
  * Claude Code in auto or bypass mode, or a question Cursor can't show (reading a file, or an edit).
  */
-export function wantsRemoteApproval(v: Verdict, policy: Policy, ctx: { target: 'claude-code' | 'cursor'; permissionMode?: string; event?: string }): boolean {
+export function wantsRemoteApproval(v: Verdict, policy: Policy, ctx: { target: 'claude-code' | 'cursor' | 'codex'; permissionMode?: string; event?: string }): boolean {
   if (v.decision !== 'ask' || policy.whenUnattended !== 'approve') return false
+  // Codex hooks can block or allow but can't ask the person at the screen.
+  if (ctx.target === 'codex') return true
   if (ctx.target === 'claude-code') return !!ctx.permissionMode && UNATTENDED_MODES.has(ctx.permissionMode)
   return ctx.event === 'beforeReadFile' || ctx.event === 'preToolUse'
 }
@@ -354,6 +356,43 @@ export function wantsRemoteApproval(v: Verdict, policy: Policy, ctx: { target: '
 export function forUnattended(v: Verdict, permissionMode: string | undefined, policy: Policy): Verdict {
   if (v.decision !== 'ask' || !permissionMode || !UNATTENDED_MODES.has(permissionMode) || policy.whenUnattended === 'allow') return v
   return { decision: 'deny', rule: v.rule, reason: `${v.reason}. This needs a person's OK, but this session approves actions on its own (${permissionMode} mode), so it was blocked` }
+}
+
+/**
+ * Codex hooks can't ask the person at the screen ("ask" is not supported and would let the action run). So an
+ * "ask" becomes a block, unless the rules say to let unattended asks through (whenUnattended "allow").
+ */
+export function forCodex(v: Verdict, policy: Policy): Verdict {
+  if (v.decision !== 'ask') return v
+  if (policy.whenUnattended === 'allow') return { ...v, decision: 'allow' }
+  return { decision: 'deny', rule: v.rule, reason: `${v.reason}. This needs a person's OK and Codex can't stop to ask from a hook, so it was blocked. Tell the user the exact command: they can run it themselves, or allow it in .agentverify/policy.json` }
+}
+
+/** Files and added lines in a Codex apply_patch ("*** Add File: path", "*** Update File: path", "+line"). */
+export function parseCodexPatch(patch: string): Array<{ path: string; added: string }> {
+  const files: Array<{ path: string; added: string[] }> = []
+  for (const line of patch.split(/\r?\n/)) {
+    const m = line.match(/^\*\*\* (?:Add|Update|Delete) File: (.+)$/) ?? line.match(/^\*\*\* Move to: (.+)$/)
+    if (m) { files.push({ path: m[1].trim(), added: [] }); continue }
+    if (files.length && line.startsWith('+') && !line.startsWith('+++')) files[files.length - 1].added.push(line.slice(1))
+  }
+  return files.map(f => ({ path: f.path, added: f.added.join('\n') }))
+}
+
+/** The actions one Codex tool call performs. Codex names shell commands "Bash" in hooks; file edits are apply_patch. */
+export function fromCodex(input: ClaudeHookInput): AgentAction[] {
+  const tool = String(input.tool_name ?? '')
+  const ti = (input.tool_input ?? {}) as Record<string, unknown>
+  const cmd = Array.isArray(ti.command) ? ti.command.map(String).join(' ') : typeof ti.command === 'string' ? ti.command : ''
+  if (tool === 'apply_patch' || tool === 'Edit' || tool === 'Write') {
+    const patch = cmd || (typeof ti.patch === 'string' ? ti.patch : '') || (typeof ti.input === 'string' ? ti.input : '')
+    const files = parseCodexPatch(patch)
+    // A patch we can't read is still an edit: check it as one, with its whole text as the content.
+    if (!files.length) return patch ? [{ kind: 'code', path: '', content: patch, agentTool: tool }] : []
+    return files.flatMap(f => withCode([{ kind: 'write', path: f.path, agentTool: tool }], f.path, f.added, tool))
+  }
+  if (['Bash', 'exec_command', 'shell', 'local_shell', 'unified_exec', 'container.exec'].includes(tool)) return cmd ? [{ kind: 'shell', command: cmd, agentTool: tool }] : []
+  return fromClaudeCode({ ...input, tool_input: cmd ? { ...ti, command: cmd } : ti })
 }
 
 /** The actions one Claude Code tool call performs (a MultiEdit is one write; a Bash call is one command). */

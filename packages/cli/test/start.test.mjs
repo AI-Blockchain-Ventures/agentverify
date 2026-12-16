@@ -42,7 +42,7 @@ test('start --here protects only this folder; --test changes nothing; nothing fo
   const s = sandbox()
   const here = s.run(['start', '--here'])
   assert.equal(here.status, 0, here.stdout + here.stderr)
-  assert.match(here.stdout, /No Claude Code or Cursor settings found yet/)
+  assert.match(here.stdout, /No Claude Code, Cursor or Codex settings found yet/)
   assert.match(readFileSync(join(s.proj, '.claude', 'settings.json'), 'utf8'), /hook claude-code/)
   assert.ok(existsSync(join(s.proj, '.cursor', 'hooks.json')))
   assert.ok(!existsSync(join(s.home, '.claude')), 'the home folder is left alone')
@@ -80,9 +80,9 @@ test('asking: "2" means only this folder, Enter means every project', async () =
 
 test('agent detection and the self-test list', () => {
   const dir = mkdtempSync(join(tmpdir(), 'av-find-'))
-  assert.deepEqual(findAgents(dir).map(a => a.found), [false, false])
+  assert.deepEqual(findAgents(dir).map(a => a.found), [false, false, false])
   mkdirSync(join(dir, '.cursor'))
-  assert.deepEqual(findAgents(dir).map(a => [a.id, a.found]), [['claude-code', false], ['cursor', true]])
+  assert.deepEqual(findAgents(dir).map(a => [a.id, a.found]), [['claude-code', false], ['cursor', true], ['codex', false]])
   assert.deepEqual(SELF_TEST.map(t => t.expect), ['deny', 'deny', 'deny', 'ask', 'allow'], 'three attacks, one risky step, one normal step')
   const crashed = selfTest(() => ({ stdout: '', status: 1 }))
   assert.equal(crashed.ok, false, 'a crashing hook is a failure, not "allowed"')

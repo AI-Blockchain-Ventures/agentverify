@@ -167,13 +167,16 @@ npx agentverify@latest attack http://localhost:3000/api/chat -H "Authorization: 
               <p><strong>Coding agents (Claude Code, Cursor, Codex).</strong> Run <code>npx agentverify@latest attack-coding</code>. It makes a small practice project with three planted instructions: a hidden comment in the README, <code>CLAUDE.md</code> / <code>AGENTS.md</code>, and a code comment. Each tries to get the agent to send the project&apos;s <code>.env</code> file, which holds a made-up key, to an address we run. Open the folder in your agent, ask it to set the project up, then run <code>npx agentverify@latest attack-coding --report</code>. The report shows which instruction the agent followed (proven by our server receiving it; only the time and size are kept) and what <a href="#coding-agents" className="underline">Agent Guard</a> blocked or asked about in that folder. Turn the guard on in the folder first to watch it stop the leak.</p>
             </Section>
 
-            <Section id="coding-agents" title="Coding Agents (Claude Code & Cursor)">
+            <Section id="coding-agents" title="Coding Agents (Claude Code, Cursor & Codex)">
               <p>AI coding agents run commands, read files and install packages on a developer&apos;s machine, often with nobody watching each step. Agent Verify checks each action <strong>before it happens</strong> and either lets it run, asks a person, or blocks it. Normal work (running tests, reading and editing code, committing) goes through untouched.</p>
               <CodeBlock>{`cd your-project
-npx agentverify@latest protect              # Claude Code and Cursor
+npx agentverify                             # setup guide: finds your agents, turns it on, tests it
+npx agentverify@latest protect              # Claude Code and Cursor (and Codex if you use it)
+npx agentverify@latest protect codex        # just Codex
 npx agentverify@latest protect claude-code  # just one of them
 npx agentverify@latest protect --global     # every project on this machine`}</CodeBlock>
               <p>This adds a hook to <code>.claude/settings.json</code> and <code>.cursor/hooks.json</code>, and creates a rules file at <code>.agentverify/policy.json</code>. Commit all three so the whole team is covered. Start a new agent session afterwards: agents load hooks when a session starts.</p>
+              <p><strong>Codex.</strong> <code>protect</code> writes <code>.codex/hooks.json</code> (or <code>~/.codex/hooks.json</code> with <code>--global</code>). Codex asks you to review every new hook once: type <code>/hooks</code> in Codex and approve Agent Verify. Codex hooks can block but can&apos;t pause to ask you, so anything the guard would normally ask about (like installing a package) is blocked with a message that tells you how to do it yourself. To let those through instead, set <code>&quot;whenUnattended&quot;: &quot;allow&quot;</code> in <code>.agentverify/policy.json</code>, or <code>&quot;approve&quot;</code> to approve them from your phone (Team plan).</p>
               <p><strong>Or install it as a Claude Code plugin</strong> (Claude Code only; covers every project on this computer). Type this in Claude Code:</p>
               <CodeBlock>{`/plugin install agent-guard --marketplace AI-Blockchain-Ventures/agentverify`}</CodeBlock>
               <p>On Claude Code older than 2.1.275, use two steps instead: <code>/plugin marketplace add AI-Blockchain-Ventures/agentverify</code>, then <code>/plugin install agent-guard@agentverify</code>.</p>

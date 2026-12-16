@@ -5,8 +5,8 @@ import { ORGANIZATION_LD, SOFTWARE_LD, breadcrumbLd, jsonLd, pageMetadata, pageU
 
 export const metadata: Metadata = pageMetadata(
   '/claude-code-cursor-guard',
-  'Claude Code & Cursor Guard: Block .env Reads',
-  'Stop Claude Code and Cursor from reading .env files and keys, sending secrets out, deleting folders or force-pushing to main. One command, free.',
+  'Claude Code, Cursor & Codex Guard: Block .env Reads',
+  'Stop Claude Code, Cursor and Codex from reading .env files and keys, sending secrets out, deleting folders or force-pushing to main. One command, free.',
 )
 
 /*
@@ -37,10 +37,10 @@ const SNEAKY = [
 ] as const
 
 const FAQ: Array<[string, string]> = [
-  ['Is it free?', 'Yes. The guard for Claude Code and Cursor is free, including the local log. Company-wide rules for every teammate are part of the Team plan.'],
+  ['Is it free?', 'Yes. The guard for Claude Code, Cursor and Codex is free, including the local log. Company-wide rules for every teammate are part of the Team plan.'],
   ['Does it slow my agent down?', 'Each check runs on your own computer. Installed with npm install -g agentverify, a check takes about a tenth of a second. Through npx it takes about a second and a half, because npx starts up each time.'],
   ['Does my code leave my computer?', 'No. The checks run locally. Only if you set AGENTVERIFY_API_KEY are decisions sent to your dashboard, and commands are masked first so keys and tokens are not sent.'],
-  ['Which tools does it work with?', 'Claude Code and Cursor. It checks shell commands, file reads, file edits and MCP tool calls before they run.'],
+  ['Which tools does it work with?', 'Claude Code, Cursor and OpenAI Codex. It checks shell commands, file reads, file edits and MCP tool calls before they run.'],
   ['Can the agent turn it off?', 'No. Changing the guard’s settings files is one of the blocked actions, so the agent cannot remove or loosen it on its own.'],
   ['How is this different from Claude Code’s permission settings?', 'Permission lists match tool names and file patterns you write by hand. The guard also looks inside shell commands and the code the agent writes, catches wildcards and encoded commands, and works the same way in Cursor.'],
   ['How do I see what was blocked?', 'Run npx agentverify@latest log on that computer, or set AGENTVERIFY_API_KEY to see every decision live on your dashboard.'],
@@ -68,13 +68,13 @@ export default function GuardPage() {
     <main style={{ backgroundColor: 'var(--bg)' }} className="min-h-screen px-4 py-12 md:px-6 md:py-16">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(ld) }} />
       <div className="mx-auto max-w-4xl">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[color:var(--accent-purple-text)]">Claude Code · Cursor · Free</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[color:var(--accent-purple-text)]">Claude Code · Cursor · Codex · Free</p>
         <h1 style={{ color: 'var(--text-primary)' }} className="mt-3 text-3xl font-semibold tracking-tight md:text-5xl">Stop your AI coding agent from leaking secrets or breaking things</h1>
         <p style={{ color: 'var(--text-secondary)' }} className="mt-5 max-w-3xl text-base leading-relaxed md:text-lg">
-          Claude Code and Cursor run commands on your computer. The same agent that runs your tests can read your <code className="font-mono">.env</code> file, force-push over your team&apos;s work, or install a package nobody checked. Agent Verify checks every command, file read, file edit and MCP tool call <strong>before</strong> it runs.
+          Claude Code, Cursor and Codex run commands on your computer. The same agent that runs your tests can read your <code className="font-mono">.env</code> file, force-push over your team&apos;s work, or install a package nobody checked. Agent Verify checks every command, file read, file edit and MCP tool call <strong>before</strong> it runs.
         </p>
-        <div className="mt-7 max-w-xl"><CodeBlock code="npx agentverify@latest protect" label="Run once in your project folder" /></div>
-        <p style={{ color: 'var(--text-muted)' }} className="mt-3 text-sm">Then fully restart Claude Code or Cursor. That&apos;s it.</p>
+        <div className="mt-7 max-w-xl"><CodeBlock code="npx agentverify" label="Run once: it finds your coding agents, turns the guard on and tests it" /></div>
+        <p style={{ color: 'var(--text-muted)' }} className="mt-3 text-sm">Then start a new Claude Code, Cursor or Codex session. That&apos;s it. (Codex: type /hooks once and approve it.)</p>
         <p style={{ color: 'var(--text-secondary)' }} className="mt-6 text-sm font-semibold">Using Claude Code? Install it as a plugin instead, for every project at once:</p>
         <div className="mt-2 max-w-xl"><CodeBlock code="/plugin install agent-guard --marketplace AI-Blockchain-Ventures/agentverify" label="Type this in Claude Code" /></div>
 

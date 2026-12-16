@@ -24,7 +24,7 @@ or what it's *allowed to do*.
   and data-leak attacks to your chat agent, some hidden in real trap pages, and shows proof when it
   falls for one. `npx agentverify attack-coding` makes a practice project that tries to trick
   Claude Code, Cursor or Codex into leaking a fake key.
-- **Guard for AI coding agents (Claude Code and Cursor), free:** one command in your project
+- **Guard for AI coding agents (Claude Code, Cursor and Codex), free:** one command in your project
   checks every command, file read, file edit and MCP tool call before it runs. Reading `.env`
   and SSH keys, sending secrets out, wiping folders and force-pushing to main are blocked;
   installing packages and deploying ask you first; normal work like running tests is untouched.
@@ -34,10 +34,10 @@ or what it's *allowed to do*.
   tools, and every decision on a dashboard.
 - **Works where you build:** a VS Code extension and an MCP server for Claude Code and Cursor.
 
-**Protect your project from your AI coding agent** (run it in the project folder):
+**Protect your computer from your AI coding agent** (finds Claude Code, Cursor and Codex, turns the guard on, and tests it):
 
 ```bash
-npx agentverify@latest protect
+npx agentverify
 ```
 
 **Or install Agent Guard as a Claude Code plugin** (type this in Claude Code):

@@ -12,9 +12,9 @@ import { createHash } from 'crypto'
 import { spawnSync } from 'child_process'
 import { homedir, hostname } from 'os'
 import { dirname, join, resolve, basename } from 'path'
-import { CURSOR_WRITE_TOOLS, wantsRemoteApproval, buildPolicy, claudeCodeResponse, combine, cursorResponse, evaluate, forUnattended, fromClaudeCode, fromCursor, previewAction, type AgentAction, type CompanyPolicyFile, type PolicyFile, type Verdict } from './codingGuard'
+import { CURSOR_WRITE_TOOLS, wantsRemoteApproval, buildPolicy, claudeCodeResponse, combine, cursorResponse, evaluate, forUnattended, fromClaudeCode, fromCodex, forCodex, fromCursor, previewAction, type AgentAction, type CompanyPolicyFile, type PolicyFile, type Verdict } from './codingGuard'
 
-export type HookTarget = 'claude-code' | 'cursor'
+export type HookTarget = 'claude-code' | 'cursor' | 'codex'
 const API_BASE = (process.env.AGENTVERIFY_API_URL ?? 'https://agentverify-api.agentverify.workers.dev').replace(/\/v1\/scan$/, '')
 const HOME_DIR = join(homedir(), '.agentverify')
 const QUEUE = join(HOME_DIR, 'activity-queue.jsonl')
@@ -246,6 +246,7 @@ const LOG_DECISION: Record<Verdict['decision'], string> = { allow: 'allowed', de
 /** Which coding agent this hook is running for. Cursor also runs Claude Code's hooks, so check the input, not only the target. */
 let startedByCursor = false
 function agentApp(target: HookTarget): string {
+  if (target === 'codex') return 'Codex'
   return target === 'cursor' || startedByCursor ? 'Cursor' : 'Claude Code'
 }
 
@@ -298,8 +299,8 @@ export function protectHookInstalled(cwd: string, home: string = homedir()): boo
 }
 
 export async function runHook(target: string | undefined, opts: { plugin?: boolean; home?: string } = {}): Promise<number> {
-  if (target !== 'claude-code' && target !== 'cursor') {
-    process.stderr.write('Usage: agentverify hook <claude-code|cursor>   (called by the coding agent; reads the action on stdin)\n')
+  if (target !== 'claude-code' && target !== 'cursor' && target !== 'codex') {
+    process.stderr.write('Usage: agentverify hook <claude-code|cursor|codex>   (called by the coding agent; reads the action on stdin)\n')
     return 1
   }
   let input: Record<string, unknown>
@@ -314,7 +315,7 @@ export async function runHook(target: string | undefined, opts: { plugin?: boole
   const { file } = loadPolicyFile(cwd)
   const company = await loadCompanyPolicy()
   const { policy } = buildPolicy(file, company.policy)
-  const actions = target === 'cursor' ? fromCursor(input) : fromClaudeCode(input)
+  const actions = target === 'cursor' ? fromCursor(input) : target === 'codex' ? fromCodex(input) : fromClaudeCode(input)
   if (!actions.length) {
     if (target === 'cursor') process.stdout.write(cursorResponse({ decision: 'allow', rule: null, reason: '' }, String(input.hook_event_name ?? '')))
     return 0
@@ -334,13 +335,14 @@ export async function runHook(target: string | undefined, opts: { plugin?: boole
       : outcome === 'expired' ? `${base} Nobody approved it in time, so it was blocked. Ask the user.`
       : `${base} It needs a person's OK and the Agent Verify dashboard could not be reached, so it was blocked. Ask the user.`
     if (target === 'cursor') process.stdout.write(JSON.stringify(event === 'beforeReadFile' ? { permission: approved ? 'allow' : 'deny', ...(approved ? {} : { user_message: why }) } : { permission: approved ? 'allow' : 'deny', user_message: why, agent_message: why }))
-    else process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: approved ? 'allow' : 'deny', permissionDecisionReason: why } }))
+    else if (!(target === 'codex' && approved)) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: approved ? 'allow' : 'deny', permissionDecisionReason: why } }))
     if (!(target === 'claude-code' && approved && insideCursorWithItsOwnHooks(input, cwd))) {
       await logActivity(target, actions, { decision: approved ? 'allow' : 'deny', rule: verdict.rule, reason: why.replace(/^Agent Verify: /, '') }, basename(cwd), approved ? 'approved' : outcome === 'denied' ? 'rejected' : 'blocked')
     }
     return 0
   }
   if (target === 'claude-code') verdict = forUnattended(verdict, permissionMode, policy)
+  if (target === 'codex') verdict = forCodex(verdict, policy)
   const isCursorAfterEvent = target === 'cursor' && String(input.hook_event_name).startsWith('after')
   if (target === 'cursor') {
     if (!isCursorAfterEvent) process.stdout.write(cursorResponse(verdict, String(input.hook_event_name ?? '')))
@@ -439,6 +441,25 @@ export function cursorHooksInstalled(cwd: string): boolean {
   return has(join(homedir(), '.cursor', 'hooks.json'))
 }
 
+/**
+ * Codex reads hooks from ~/.codex/hooks.json (every project) or .codex/hooks.json in a trusted project. Codex asks
+ * the person to review new hooks once (/hooks) before they run.
+ */
+export function installCodex(root: string, cmd: string): { path: string; changed: boolean } {
+  const path = join(root, '.codex', 'hooks.json')
+  const config = readJson(path)
+  config.hooks ??= {}
+  config.hooks.PreToolUse ??= []
+  const full = `${cmd} hook codex`
+  if (JSON.stringify(config.hooks.PreToolUse).includes('hook codex')) return { path, changed: false }
+  config.hooks.PreToolUse.push({ matcher: '*', hooks: [{ type: 'command', command: full, timeout: HOOK_TIMEOUT_SECONDS, statusMessage: 'Agent Verify is checking this' }] })
+  writeJson(path, config)
+  return { path, changed: true }
+}
+
+/** Whether this computer seems to have Codex (it keeps its settings in ~/.codex). */
+export const codexOnThisComputer = (home: string = homedir()) => existsSync(join(home, '.codex'))
+
 export function installCursor(root: string, cmd: string): { path: string; changed: boolean } {
   const path = join(root, '.cursor', 'hooks.json')
   const config = readJson(path)
@@ -471,7 +492,7 @@ const STARTER_POLICY: PolicyFile & { $comment: string } = {
 
 export async function runProtect(argv: string[], version: string, print: (s: string) => void): Promise<number> {
   const global = argv.includes('--global')
-  const which = argv.find(a => a === 'claude-code' || a === 'cursor')
+  const which = argv.find(a => a === 'claude-code' || a === 'cursor' || a === 'codex')
   const root = global ? homedir() : process.cwd()
   const cmd = hookCommand(version)
   // An old global install would otherwise go unnoticed (and makes "npx agentverify" run it instead of the latest).
@@ -481,6 +502,8 @@ export async function runProtect(argv: string[], version: string, print: (s: str
   try {
     if (!which || which === 'claude-code') { const r = installClaudeCode(root, cmd); done.push(`${r.changed ? 'Added' : 'Already set up'}: Claude Code  (${r.path})`) }
     if (!which || which === 'cursor') { const r = installCursor(root, cmd); done.push(`${r.changed ? 'Added' : 'Already set up'}: Cursor       (${r.path})`) }
+    // Codex only when asked for, or when this computer has it: no stray .codex folder for people who don't use it.
+    if (which === 'codex' || (!which && codexOnThisComputer())) { const r = installCodex(root, cmd); done.push(`${r.changed ? 'Added' : 'Already set up'}: Codex        (${r.path}). In Codex, type /hooks once and approve it`) }
     const policyPath = join(global ? HOME_DIR : join(root, '.agentverify'), 'policy.json')
     if (!existsSync(policyPath)) { writeJson(policyPath, STARTER_POLICY); done.push(`Created team rules file: ${policyPath}`) }
   } catch (e) {

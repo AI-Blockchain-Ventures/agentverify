@@ -38,7 +38,7 @@ test('the marketplace and plugin files are valid, name each other, and pin this 
   assert.deepEqual(Object.keys(hooks.hooks), ['PreToolUse'])
   for (const f of readdirSync(join(root, 'plugins/agent-guard/commands'))) {
     const text = read(`plugins/agent-guard/commands/${f}`)
-    assert.match(text, /^---\ndescription: .+\n---\n/, `${f} has a description`)
+    assert.match(text, /^---\r?\ndescription: .+\r?\n---\r?\n/, `${f} has a description`)
     for (const m of text.matchAll(/agentverify@([\w.-]+)/g)) assert.equal(m[1], version, `${f} pins ${version}`)
   }
 })

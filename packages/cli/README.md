@@ -18,6 +18,8 @@ npx agentverify@latest protect
 
 **Codex:** `protect codex` (or the setup guide) writes `.codex/hooks.json`. Type `/hooks` in Codex once and approve it. Codex hooks can't pause to ask you, so actions the guard would ask about are blocked with instructions, unless `.agentverify/policy.json` sets `"whenUnattended": "allow"`.
 
+**Gemini CLI and Antigravity:** `protect gemini` writes a `BeforeTool` hook to `.gemini/settings.json`; `protect antigravity` writes a `PreToolUse` hook to `.agents/hooks.json` (Antigravity runs it once you trust the folder). With `--global` they go to `~/.gemini/settings.json` and `~/.gemini/config/hooks.json`. Antigravity can stop and ask you; Gemini CLI can't ask from a hook, so it works like Codex.
+
 From then on, every command, file read, file edit and MCP tool call that Claude Code or Cursor makes is checked before it runs:
 
 - **Blocked:** reading `.env` files and SSH keys, sending secrets to the internet, wiping folders, piping downloads into a shell, force-pushing to main, and the agent changing these settings. It also catches the sneaky versions, like wildcards (`cat .en*`), encoded commands, and the agent writing a small script to read your keys for it.

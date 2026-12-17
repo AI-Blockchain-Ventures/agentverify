@@ -29,7 +29,7 @@ or what it's *allowed to do*.
   up in Claude Code, Claude Desktop, Cursor, Codex, Gemini CLI and Windsurf and flags keys saved in
   plain text, plain-http servers, whole-disk access and packages that update themselves. It runs on
   your computer only. The setup guide (`npx agentverify`) does this too.
-- **Guard for AI coding agents (Claude Code, Cursor and Codex), free:** one command in your project
+- **Guard for AI coding agents (Claude Code, Cursor, Codex, Gemini CLI and Antigravity), free:** one command in your project
   checks every command, file read, file edit and MCP tool call before it runs. Reading `.env`
   and SSH keys, sending secrets out, wiping folders and force-pushing to main are blocked;
   installing packages and deploying ask you first; normal work like running tests is untouched.

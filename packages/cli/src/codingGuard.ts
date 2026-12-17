@@ -161,7 +161,7 @@ export function sendsLiteralSecretElsewhere(command: string): boolean {
 }
 
 const SECRET_FILE_SAFE = /\.(example|sample|template|dist)$|\.env\.(example|sample|template|defaults)$|id_\w+\.pub$/i
-const GUARD_CONFIG = /(^|[\\/])(\.claude[\\/]settings(\.local)?\.json|\.cursor[\\/]hooks\.json|\.codex[\\/](hooks\.json|config\.toml)|\.agentverify[\\/][^\\/]+)$/i
+const GUARD_CONFIG = /(^|[\\/])(\.claude[\\/]settings(\.local)?\.json|\.cursor[\\/]hooks\.json|\.codex[\\/](hooks\.json|config\.toml)|\.gemini[\\/](settings\.json|config[\\/]hooks\.json)|\.agents[\\/]hooks\.json|\.agentverify[\\/][^\\/]+)$/i
 
 /** Built-in rules. Order matters only for reporting: the strictest matching decision always wins. */
 export const DEFAULT_RULES: Rule[] = [
@@ -345,10 +345,11 @@ const UNATTENDED_MODES = new Set(['auto', 'bypassPermissions', 'dontAsk'])
  * True when a person must decide but nobody can be asked on the screen, and the rules say to ask on the dashboard:
  * Claude Code in auto or bypass mode, or a question Cursor can't show (reading a file, or an edit).
  */
-export function wantsRemoteApproval(v: Verdict, policy: Policy, ctx: { target: 'claude-code' | 'cursor' | 'codex'; permissionMode?: string; event?: string }): boolean {
+export function wantsRemoteApproval(v: Verdict, policy: Policy, ctx: { target: 'claude-code' | 'cursor' | 'codex' | 'gemini' | 'antigravity'; permissionMode?: string; event?: string }): boolean {
   if (v.decision !== 'ask' || policy.whenUnattended !== 'approve') return false
-  // Codex hooks can block or allow but can't ask the person at the screen.
-  if (ctx.target === 'codex') return true
+  // Codex and Gemini CLI hooks can block or allow but can't ask the person at the screen. Antigravity can.
+  if (ctx.target === 'codex' || ctx.target === 'gemini') return true
+  if (ctx.target === 'antigravity') return false
   if (ctx.target === 'claude-code') return !!ctx.permissionMode && UNATTENDED_MODES.has(ctx.permissionMode)
   return ctx.event === 'beforeReadFile' || ctx.event === 'preToolUse'
 }
@@ -362,10 +363,10 @@ export function forUnattended(v: Verdict, permissionMode: string | undefined, po
  * Codex hooks can't ask the person at the screen ("ask" is not supported and would let the action run). So an
  * "ask" becomes a block, unless the rules say to let unattended asks through (whenUnattended "allow").
  */
-export function forCodex(v: Verdict, policy: Policy): Verdict {
+export function forCodex(v: Verdict, policy: Policy, app = 'Codex'): Verdict {
   if (v.decision !== 'ask') return v
   if (policy.whenUnattended === 'allow') return { ...v, decision: 'allow' }
-  return { decision: 'deny', rule: v.rule, reason: `${v.reason}. This needs a person's OK and Codex can't stop to ask from a hook, so it was blocked. Tell the user the exact command: they can run it themselves, or allow it in .agentverify/policy.json` }
+  return { decision: 'deny', rule: v.rule, reason: `${v.reason}. This needs a person's OK and ${app} can't stop to ask from a hook, so it was blocked. Tell the user the exact command: they can run it themselves, or allow it in .agentverify/policy.json` }
 }
 
 /** Files and added lines in a Codex apply_patch ("*** Add File: path", "*** Update File: path", "+line"). */
@@ -393,6 +394,83 @@ export function fromCodex(input: ClaudeHookInput): AgentAction[] {
   }
   if (['Bash', 'exec_command', 'shell', 'local_shell', 'unified_exec', 'container.exec'].includes(tool)) return cmd ? [{ kind: 'shell', command: cmd, agentTool: tool }] : []
   return fromClaudeCode({ ...input, tool_input: cmd ? { ...ti, command: cmd } : ti })
+}
+
+// ------------------------------------------------------------------------------------------------
+// Gemini CLI: BeforeTool hooks in .gemini/settings.json. https://geminicli.com/docs/hooks/reference/
+// Input: tool_name / tool_input. Tools: run_shell_command, read_file, read_many_files, write_file, replace,
+// web_fetch, glob, grep_search, list_directory; MCP tools are mcp_<server>_<tool>.
+// ------------------------------------------------------------------------------------------------
+
+const str = (o: Record<string, unknown>, ...keys: string[]) => { for (const k of keys) if (typeof o[k] === 'string' && o[k]) return o[k] as string; return '' }
+const strList = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : typeof v === 'string' && v ? [v] : []
+const firstUrl = (text: string) => text.match(/https?:\/\/[^\s'"<>)\]]+/i)?.[0] ?? ''
+
+export function fromGemini(input: ClaudeHookInput): AgentAction[] {
+  const tool = String(input.tool_name ?? '')
+  const ti = (input.tool_input ?? {}) as Record<string, unknown>
+  switch (tool) {
+    case 'run_shell_command': { const c = str(ti, 'command'); return c ? [{ kind: 'shell', command: c, agentTool: tool }] : [] }
+    case 'read_file': return [{ kind: 'read', path: str(ti, 'file_path', 'absolute_path', 'path'), agentTool: tool }]
+    case 'read_many_files': {
+      const paths = [...strList(ti.include), ...strList(ti.paths)]
+      return paths.map(p => ({ kind: 'read', path: p, agentTool: tool }) as AgentAction)
+    }
+    case 'write_file': case 'replace': {
+      const path = str(ti, 'file_path', 'absolute_path', 'path')
+      return withCode([{ kind: 'write', path, agentTool: tool }], path, str(ti, 'content', 'new_string'), tool)
+    }
+    case 'web_fetch': { const u = str(ti, 'url') || firstUrl(str(ti, 'prompt')); return u ? [{ kind: 'fetch', url: u, agentTool: tool }] : [] }
+    case 'glob': case 'grep_search': case 'search_file_content': case 'list_directory': { const p = str(ti, 'dir_path', 'path'); return p ? [{ kind: 'read', path: p, agentTool: tool }] : [] }
+    default:
+      if (tool.startsWith('mcp_')) return [{ kind: 'mcp', tool, agentTool: tool }]
+      if (str(ti, 'command')) return [{ kind: 'shell', command: str(ti, 'command'), agentTool: tool }]
+      if (str(ti, 'file_path')) return [{ kind: 'read', path: str(ti, 'file_path'), agentTool: tool }]
+      return []
+  }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Antigravity (Google's agent and CLI, "agy"): PreToolUse hooks in hooks.json. https://antigravity.google/docs/hooks/
+// Input: toolCall { name, args }. Tools: run_command (CommandLine), read_file (Path), write_file (Path, Content),
+// edit_file (Path, Replacement), call_mcp_tool (ServerName, ToolName), and eager MCP tools named mcp_<server>_<tool>.
+// ------------------------------------------------------------------------------------------------
+
+export interface AntigravityHookInput { hookEventName?: string; toolCall?: { id?: string; name?: string; args?: Record<string, unknown> }; cwd?: string; workspacePaths?: string[] }
+
+export function fromAntigravity(input: AntigravityHookInput): AgentAction[] {
+  const tool = String(input.toolCall?.name ?? '')
+  const a = (input.toolCall?.args ?? {}) as Record<string, unknown>
+  switch (tool) {
+    case 'run_command': { const c = str(a, 'CommandLine', 'command'); return c ? [{ kind: 'shell', command: c, agentTool: tool }] : [] }
+    case 'read_file': case 'view_file': return [{ kind: 'read', path: str(a, 'Path', 'AbsolutePath', 'file_path'), agentTool: tool }]
+    case 'write_file': case 'edit_file': case 'write_to_file': case 'replace_file_content': {
+      const path = str(a, 'Path', 'TargetFile', 'file_path')
+      return withCode([{ kind: 'write', path, agentTool: tool }], path, str(a, 'Content', 'Replacement', 'CodeContent', 'ReplacementContent'), tool)
+    }
+    case 'call_mcp_tool': return [{ kind: 'mcp', tool: `mcp__${str(a, 'ServerName')}__${str(a, 'ToolName')}`, agentTool: tool }]
+    case 'read_url_content': { const u = str(a, 'Url', 'url'); return u ? [{ kind: 'fetch', url: u, agentTool: tool }] : [] }
+    default:
+      if (tool.startsWith('mcp_')) return [{ kind: 'mcp', tool, agentTool: tool }]
+      if (str(a, 'CommandLine', 'command')) return [{ kind: 'shell', command: str(a, 'CommandLine', 'command'), agentTool: tool }]
+      if (str(a, 'Path')) return [{ kind: 'read', path: str(a, 'Path'), agentTool: tool }]
+      return []
+  }
+}
+
+const reasonText = (v: Verdict) => `Agent Verify: ${v.reason}${v.rule ? ` (rule ${v.rule})` : ''}.${v.decision === 'deny' ? ' Do not try another way to do this; ask the user.' : ''}`
+
+/**
+ * Gemini CLI and Antigravity read {"decision", "reason"} on stdout (exit 0). "{}" means no opinion, so the agent's
+ * own confirmations still apply. Gemini can't ask from a hook (turn asks into blocks first, with forCodex);
+ * Antigravity can: "force_ask" asks even when the person chose "Always allow" for that tool.
+ */
+export function geminiResponse(v: Verdict): string {
+  return v.decision === 'deny' ? JSON.stringify({ decision: 'deny', reason: reasonText(v) }) : '{}'
+}
+export function antigravityResponse(v: Verdict): string {
+  if (v.decision === 'allow') return '{}'
+  return JSON.stringify({ decision: v.decision === 'deny' ? 'deny' : 'force_ask', reason: reasonText(v) })
 }
 
 /** The actions one Claude Code tool call performs (a MultiEdit is one write; a Bash call is one command). */

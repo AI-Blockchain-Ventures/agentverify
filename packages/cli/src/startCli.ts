@@ -14,7 +14,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
-import { runProtect } from './codingGuardCli'
+import { antigravityOnThisComputer, geminiOnThisComputer, runProtect } from './codingGuardCli'
 import { checkMcpServers, mcpReportLines } from './mcpCheck'
 
 export interface StartOptions {
@@ -28,7 +28,7 @@ export interface StartOptions {
   runHook?: (input: object) => { stdout: string; status: number | null }
 }
 
-export interface Agent { id: 'claude-code' | 'cursor' | 'codex'; name: string; found: boolean }
+export interface Agent { id: 'claude-code' | 'cursor' | 'codex' | 'gemini' | 'antigravity'; name: string; found: boolean }
 
 /** Which coding agents this computer seems to have, from the folders they create in the home folder. */
 export function findAgents(home: string = homedir()): Agent[] {
@@ -36,6 +36,8 @@ export function findAgents(home: string = homedir()): Agent[] {
     { id: 'claude-code', name: 'Claude Code', found: existsSync(join(home, '.claude')) || existsSync(join(home, '.claude.json')) },
     { id: 'cursor', name: 'Cursor', found: existsSync(join(home, '.cursor')) },
     { id: 'codex', name: 'Codex', found: existsSync(join(home, '.codex')) },
+    { id: 'gemini', name: 'Gemini CLI', found: geminiOnThisComputer(home) },
+    { id: 'antigravity', name: 'Antigravity', found: antigravityOnThisComputer(home) },
   ]
 }
 
@@ -111,7 +113,7 @@ export async function runStart(argv: string[], write: (line: string) => void, op
   if (!testOnly) {
     const agents = findAgents(home)
     const found = agents.filter(a => a.found)
-    const targets = found.length ? found : agents.filter(a => a.id !== 'codex')
+    const targets = found.length ? found : agents.filter(a => a.id === 'claude-code' || a.id === 'cursor')
     const list = (names: string[]) => names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
     write(found.length ? `Found: ${list(found.map(a => a.name))}` : gray('No Claude Code, Cursor or Codex settings found yet, so setting up Claude Code and Cursor (it takes effect once you use them).'))
     let here = argv.includes('--here')
@@ -151,7 +153,7 @@ export async function runStart(argv: string[], write: (line: string) => void, op
     return 1
   }
   write(green(testOnly ? 'Agent Guard is working.' : `You're protected: Agent Guard is on for ${protectedWhere}.`))
-  if (!testOnly) write(gray('Start a new Claude Code, Cursor or Codex session so it loads the guard.'))
+  if (!testOnly) write(gray('Start a new session in your coding agent so it loads the guard.'))
   if (!testOnly && findAgents(home).some(a => a.id === 'codex' && a.found)) write(gray('Codex: type /hooks once in Codex and approve the Agent Verify hook (Codex asks for every new hook).'))
   write('')
   const mcp = checkMcpServers(home, opts.cwd ?? process.cwd())

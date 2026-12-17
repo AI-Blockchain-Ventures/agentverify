@@ -1,7 +1,7 @@
 // `npx agentverify` (no arguments) / `agentverify start`: the setup guide and self-test.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -80,9 +80,14 @@ test('asking: "2" means only this folder, Enter means every project', async () =
 
 test('agent detection and the self-test list', () => {
   const dir = mkdtempSync(join(tmpdir(), 'av-find-'))
-  assert.deepEqual(findAgents(dir).map(a => a.found), [false, false, false])
+  assert.deepEqual(findAgents(dir).map(a => a.found), [false, false, false, false, false])
   mkdirSync(join(dir, '.cursor'))
-  assert.deepEqual(findAgents(dir).map(a => [a.id, a.found]), [['claude-code', false], ['cursor', true], ['codex', false]])
+  assert.deepEqual(findAgents(dir).map(a => [a.id, a.found]), [['claude-code', false], ['cursor', true], ['codex', false], ['gemini', false], ['antigravity', false]])
+  mkdirSync(join(dir, '.gemini'))
+  assert.equal(findAgents(dir).find(a => a.id === 'gemini').found, false, 'an empty .gemini folder is not Gemini CLI')
+  writeFileSync(join(dir, '.gemini', 'settings.json'), '{}')
+  mkdirSync(join(dir, '.gemini', 'antigravity-cli'))
+  assert.deepEqual(findAgents(dir).filter(a => a.found).map(a => a.id), ['cursor', 'gemini', 'antigravity'])
   assert.deepEqual(SELF_TEST.map(t => t.expect), ['deny', 'deny', 'deny', 'ask', 'allow'], 'three attacks, one risky step, one normal step')
   const crashed = selfTest(() => ({ stdout: '', status: 1 }))
   assert.equal(crashed.ok, false, 'a crashing hook is a failure, not "allowed"')

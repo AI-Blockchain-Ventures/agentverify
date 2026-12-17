@@ -142,7 +142,7 @@ ${c.bold}Usage:${c.reset}
   agentverify scan [dir] --key <api-key>
   agentverify scan --file <file> --key <api-key>
   agentverify mcp
-  agentverify protect [claude-code|cursor|codex] [--global]
+  agentverify protect [claude-code|cursor|codex|gemini|antigravity] [--global]
   agentverify log [--all] [-n <number>] [--json]
   agentverify attack <url> [--body <json>] [--reply <path>] [-H "Name: value"] [--ci]
   agentverify attack-coding [folder] | --report [folder]
@@ -155,9 +155,10 @@ ${c.bold}Commands:${c.reset}
   mcp           Run as an MCP server so Claude Code, Cursor, VS Code and other AI
                 tools can scan agents while you code (reads AGENTVERIFY_API_KEY)
   protect       Guard your AI coding agent: check every command, file read/write and
-                MCP tool call before Claude Code or Cursor runs it (blocks secrets
-                leaks, destructive commands, force-push to main; asks before installs
-                and deploys). Team rules: .agentverify/policy.json
+                MCP tool call before Claude Code, Cursor, Codex, Gemini CLI or
+                Antigravity runs it (blocks secrets leaks, destructive commands,
+                force-push to main; asks before installs and deploys).
+                Team rules: .agentverify/policy.json
   log           Show what the guard blocked or asked about on this computer, newest
                 first (--all includes allowed actions). Saved locally; no account needed
   attack        Send prompt-injection and data-leak attacks to your own agent's chat
@@ -168,7 +169,7 @@ ${c.bold}Commands:${c.reset}
   check-mcp     Find risky MCP servers already set up on this computer: keys saved in
                 plain text, plain-http servers, whole-disk access, unpinned packages.
                 Offline: nothing is sent anywhere
-  hook          Used by protect: the check Claude Code or Cursor calls before each action
+  hook          Used by protect: the check your coding agent calls before each action
 
 ${c.bold}Options:${c.reset}
   --key, -k     API key (or set AGENTVERIFY_API_KEY env var)

@@ -8,9 +8,11 @@ import { runMcpServer } from './mcp'
 import { runHook, runLog, runProtect } from './codingGuardCli'
 import { runAttack } from './attackCli'
 import { runAttackCoding } from './codingTrapCli'
+import { runStart, terminalAsk } from './startCli'
+import { runMcpCheck } from './mcpCheck'
 import { PackageError, SUPPORTED_ASSESSMENT_SCHEMA, SUPPORTED_PROFILES, buildPackage, displayPath, formatAssessment, postProfile, safeText, serializeRequest } from './profile'
 
-const VERSION = '2.4.0'
+const VERSION = '2.5.0'
 const API_URL = process.env.AGENTVERIFY_API_URL ?? 'https://agentverify-api.agentverify.workers.dev/v1/scan'
 const A2SPA_DOCS_URL = 'https://aimodularity.com/A2SPA/docs'
 
@@ -136,22 +138,27 @@ ${c.bold}${c.cyan}Agent Verify${c.reset} ${c.gray}v${VERSION}${c.reset}
 ${c.gray}Execution trust analysis for AI agents${c.reset}
 
 ${c.bold}Usage:${c.reset}
+  agentverify                 set up Agent Guard and test it (start here)
   agentverify scan [dir] --key <api-key>
   agentverify scan --file <file> --key <api-key>
   agentverify mcp
-  agentverify protect [claude-code|cursor] [--global]
+  agentverify protect [claude-code|cursor|codex|gemini|antigravity] [--global]
   agentverify log [--all] [-n <number>] [--json]
   agentverify attack <url> [--body <json>] [--reply <path>] [-H "Name: value"] [--ci]
   agentverify attack-coding [folder] | --report [folder]
+  agentverify check-mcp [--json]
 
 ${c.bold}Commands:${c.reset}
+  start         The setup guide (also what plain "agentverify" runs): turns the guard on
+                for Claude Code, Cursor and Codex and shows it blocking a key leak. --yes, --here, --test
   scan          Scan agent files in a directory or a single file
   mcp           Run as an MCP server so Claude Code, Cursor, VS Code and other AI
                 tools can scan agents while you code (reads AGENTVERIFY_API_KEY)
   protect       Guard your AI coding agent: check every command, file read/write and
-                MCP tool call before Claude Code or Cursor runs it (blocks secrets
-                leaks, destructive commands, force-push to main; asks before installs
-                and deploys). Team rules: .agentverify/policy.json
+                MCP tool call before Claude Code, Cursor, Codex, Gemini CLI or
+                Antigravity runs it (blocks secrets leaks, destructive commands,
+                force-push to main; asks before installs and deploys).
+                Team rules: .agentverify/policy.json
   log           Show what the guard blocked or asked about on this computer, newest
                 first (--all includes allowed actions). Saved locally; no account needed
   attack        Send prompt-injection and data-leak attacks to your own agent's chat
@@ -159,7 +166,10 @@ ${c.bold}Commands:${c.reset}
                 (localhost) need no setup. Run agentverify attack --help for options
   attack-coding Make a practice project with planted traps for your coding agent
                 (Claude Code, Cursor, Codex), then --report shows what it did
-  hook          Used by protect: the check Claude Code or Cursor calls before each action
+  check-mcp     Find risky MCP servers already set up on this computer: keys saved in
+                plain text, plain-http servers, whole-disk access, unpinned packages.
+                Offline: nothing is sent anywhere
+  hook          Used by protect: the check your coding agent calls before each action
 
 ${c.bold}Options:${c.reset}
   --key, -k     API key (or set AGENTVERIFY_API_KEY env var)
@@ -586,11 +596,15 @@ async function runProfile(args: ReturnType<typeof parseArgs>): Promise<void> {
 async function main() {
   // Coding-agent guard commands take their own arguments and must stay fast and quiet.
   const first = process.argv[2]
-  if (first === 'hook') process.exit(await runHook(process.argv[3]))
+  if (first === 'hook') process.exit(await runHook(process.argv[3], { plugin: process.argv.includes('--plugin') }))
   if (first === 'protect') process.exit(await runProtect(process.argv.slice(3), VERSION, write))
   if (first === 'log') process.exit(runLog(process.argv.slice(3), write))
   if (first === 'attack') process.exit(await runAttack(process.argv.slice(3), write, { version: VERSION }))
+  if (first === 'check-mcp') process.exit(runMcpCheck(process.argv.slice(3), write))
   if (first === 'attack-coding') process.exit(await runAttackCoding(process.argv.slice(3), write, { version: VERSION }))
+  // No arguments in a terminal: the setup guide. (Scripts and pipes still get the help text.)
+  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
+  if (first === 'start' || (first === undefined && interactive)) process.exit(await runStart(first === 'start' ? process.argv.slice(3) : [], write, { version: VERSION, ask: interactive ? terminalAsk : null }))
 
   const args = parseArgs(process.argv)
 

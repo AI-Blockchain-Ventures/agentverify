@@ -12,9 +12,10 @@ import { createHash } from 'crypto'
 import { spawnSync } from 'child_process'
 import { homedir, hostname } from 'os'
 import { dirname, join, resolve, basename } from 'path'
-import { CURSOR_WRITE_TOOLS, wantsRemoteApproval, buildPolicy, claudeCodeResponse, combine, cursorResponse, evaluate, forUnattended, fromClaudeCode, fromCursor, previewAction, type AgentAction, type CompanyPolicyFile, type PolicyFile, type Verdict } from './codingGuard'
+import { CURSOR_WRITE_TOOLS, wantsRemoteApproval, buildPolicy, claudeCodeResponse, combine, cursorResponse, evaluate, forUnattended, fromClaudeCode, fromCodex, forCodex, fromCursor, fromGemini, fromAntigravity, geminiResponse, antigravityResponse, previewAction, type AgentAction, type CompanyPolicyFile, type PolicyFile, type Verdict } from './codingGuard'
 
-export type HookTarget = 'claude-code' | 'cursor'
+export type HookTarget = 'claude-code' | 'cursor' | 'codex' | 'gemini' | 'antigravity'
+const HOOK_TARGETS: HookTarget[] = ['claude-code', 'cursor', 'codex', 'gemini', 'antigravity']
 const API_BASE = (process.env.AGENTVERIFY_API_URL ?? 'https://agentverify-api.agentverify.workers.dev').replace(/\/v1\/scan$/, '')
 const HOME_DIR = join(homedir(), '.agentverify')
 const QUEUE = join(HOME_DIR, 'activity-queue.jsonl')
@@ -182,7 +183,7 @@ export async function loadCompanyPolicy(opts: { now?: number; fetchImpl?: typeof
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 1500)
   try {
-    const res = await (opts.fetchImpl ?? fetch)(`${API_BASE}/v1/guard/policy`, { signal: ctrl.signal, headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'agentverify-coding-guard/2.4.0' } })
+    const res = await (opts.fetchImpl ?? fetch)(`${API_BASE}/v1/guard/policy`, { signal: ctrl.signal, headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'agentverify-coding-guard/2.5.0' } })
     if (res.ok) {
       const body = (await res.json()) as { policy?: CompanyPolicyFile | null }
       const policy = body && typeof body.policy === 'object' ? body.policy ?? null : null
@@ -212,7 +213,7 @@ export async function requestRemoteApproval(req: { agent: string; tool: string; 
   const f = opts.fetchImpl ?? fetch
   const now = opts.now ?? Date.now
   const sleep = opts.sleep ?? (ms => new Promise(r => setTimeout(r, ms)))
-  const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'User-Agent': 'agentverify-coding-guard/2.4.0' }
+  const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'User-Agent': 'agentverify-coding-guard/2.5.0' }
   const call = async (path: string, init: RequestInit = {}) => {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), 5000)
@@ -246,6 +247,9 @@ const LOG_DECISION: Record<Verdict['decision'], string> = { allow: 'allowed', de
 /** Which coding agent this hook is running for. Cursor also runs Claude Code's hooks, so check the input, not only the target. */
 let startedByCursor = false
 function agentApp(target: HookTarget): string {
+  if (target === 'codex') return 'Codex'
+  if (target === 'gemini') return 'Gemini CLI'
+  if (target === 'antigravity') return 'Antigravity'
   return target === 'cursor' || startedByCursor ? 'Cursor' : 'Claude Code'
 }
 
@@ -272,39 +276,63 @@ async function logActivity(target: HookTarget, actions: AgentAction[], verdict: 
   try {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), 1500)
-    const res = await fetch(`${API_BASE}/v1/guard/events`, { method: 'POST', signal: ctrl.signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'User-Agent': 'agentverify-coding-guard/2.4.0' }, body: JSON.stringify({ events: batch.slice(-100) }) })
+    const res = await fetch(`${API_BASE}/v1/guard/events`, { method: 'POST', signal: ctrl.signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'User-Agent': 'agentverify-coding-guard/2.5.0' }, body: JSON.stringify({ events: batch.slice(-100) }) })
     clearTimeout(t)
     if (res.ok && existsSync(QUEUE)) unlinkSync(QUEUE)
   } catch { /* offline: the queue is kept and sent next time */ }
 }
 
-export async function runHook(target: string | undefined): Promise<number> {
-  if (target !== 'claude-code' && target !== 'cursor') {
-    process.stderr.write('Usage: agentverify hook <claude-code|cursor>   (called by the coding agent; reads the action on stdin)\n')
+/**
+ * True when Claude Code settings for this folder (or any folder above it, or the user's own settings) already run
+ * the guard through `agentverify protect`. The Claude Code plugin then stays out of the way, so each action is
+ * checked once, not twice (twice would mean two approval prompts for the same command).
+ */
+export function protectHookInstalled(cwd: string, home: string = homedir()): boolean {
+  const files: string[] = []
+  for (let dir = resolve(cwd), i = 0; i < 40; i++) {
+    files.push(join(dir, '.claude', 'settings.json'), join(dir, '.claude', 'settings.local.json'))
+    const up = dirname(dir)
+    if (up === dir) break
+    dir = up
+  }
+  files.push(join(home, '.claude', 'settings.json'), join(home, '.claude', 'settings.local.json'))
+  return files.some(f => {
+    try { return /hook claude-code(?! --plugin)/.test(readFileSync(f, 'utf8')) } catch { return false }
+  })
+}
+
+export async function runHook(target: string | undefined, opts: { plugin?: boolean; home?: string } = {}): Promise<number> {
+  if (!HOOK_TARGETS.includes(target as HookTarget)) {
+    process.stderr.write('Usage: agentverify hook <claude-code|cursor|codex|gemini|antigravity>   (called by the coding agent; reads the action on stdin)\n')
     return 1
   }
+  const t = target as HookTarget
   let input: Record<string, unknown>
   try { input = JSON.parse(await readStdin()) } catch {
     // Cursor treats a missing answer as a block, so answer "allow" like an unguarded run would.
     if (target === 'cursor') process.stdout.write(JSON.stringify({ permission: 'allow' }))
+    if (target === 'gemini' || target === 'antigravity') process.stdout.write('{}')
     return 0
   }
-  const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd()
+  const workspace = Array.isArray(input.workspacePaths) && typeof input.workspacePaths[0] === 'string' ? input.workspacePaths[0] : ''
+  const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : workspace || process.cwd()
+  if (opts.plugin && target === 'claude-code' && protectHookInstalled(cwd, opts.home)) return 0
   startedByCursor = typeof input.cursor_version === 'string'
   const { file } = loadPolicyFile(cwd)
   const company = await loadCompanyPolicy()
   const { policy } = buildPolicy(file, company.policy)
-  const actions = target === 'cursor' ? fromCursor(input) : fromClaudeCode(input)
+  const actions = t === 'cursor' ? fromCursor(input) : t === 'codex' ? fromCodex(input) : t === 'gemini' ? fromGemini(input) : t === 'antigravity' ? fromAntigravity(input) : fromClaudeCode(input)
   if (!actions.length) {
     if (target === 'cursor') process.stdout.write(cursorResponse({ decision: 'allow', rule: null, reason: '' }, String(input.hook_event_name ?? '')))
+    if (t === 'gemini' || t === 'antigravity') process.stdout.write('{}')
     return 0
   }
   let verdict = combine(actions.map(a => evaluate(a, policy)))
   const permissionMode = typeof input.permission_mode === 'string' ? input.permission_mode : undefined
   const event = String(input.hook_event_name ?? '')
-  const agentLabel = `${agentApp(target)} · ${basename(cwd)} · ${hostname().slice(0, 40)}`
+  const agentLabel = `${agentApp(t)} · ${basename(cwd)} · ${hostname().slice(0, 40)}`
   // Nobody at the screen, and the rules say a person decides on the dashboard: ask there and wait.
-  if (wantsRemoteApproval(verdict, policy, { target, permissionMode, event })) {
+  if (wantsRemoteApproval(verdict, policy, { target: t, permissionMode, event })) {
     const main = actions.find(a => a.kind !== 'code') ?? actions[0]
     const outcome = await requestRemoteApproval({ agent: agentLabel, tool: main.agentTool ?? main.kind, preview: previewAction(main), reason: verdict.reason, rule: verdict.rule })
     const base = `Agent Verify: ${verdict.reason}${verdict.rule ? ` (rule ${verdict.rule})` : ''}.`
@@ -314,17 +342,22 @@ export async function runHook(target: string | undefined): Promise<number> {
       : outcome === 'expired' ? `${base} Nobody approved it in time, so it was blocked. Ask the user.`
       : `${base} It needs a person's OK and the Agent Verify dashboard could not be reached, so it was blocked. Ask the user.`
     if (target === 'cursor') process.stdout.write(JSON.stringify(event === 'beforeReadFile' ? { permission: approved ? 'allow' : 'deny', ...(approved ? {} : { user_message: why }) } : { permission: approved ? 'allow' : 'deny', user_message: why, agent_message: why }))
-    else process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: approved ? 'allow' : 'deny', permissionDecisionReason: why } }))
+    else if (t === 'gemini') process.stdout.write(approved ? '{}' : JSON.stringify({ decision: 'deny', reason: why }))
+    else if (!(target === 'codex' && approved)) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: approved ? 'allow' : 'deny', permissionDecisionReason: why } }))
     if (!(target === 'claude-code' && approved && insideCursorWithItsOwnHooks(input, cwd))) {
-      await logActivity(target, actions, { decision: approved ? 'allow' : 'deny', rule: verdict.rule, reason: why.replace(/^Agent Verify: /, '') }, basename(cwd), approved ? 'approved' : outcome === 'denied' ? 'rejected' : 'blocked')
+      await logActivity(t, actions, { decision: approved ? 'allow' : 'deny', rule: verdict.rule, reason: why.replace(/^Agent Verify: /, '') }, basename(cwd), approved ? 'approved' : outcome === 'denied' ? 'rejected' : 'blocked')
     }
     return 0
   }
   if (target === 'claude-code') verdict = forUnattended(verdict, permissionMode, policy)
+  if (target === 'codex') verdict = forCodex(verdict, policy)
+  if (t === 'gemini') verdict = forCodex(verdict, policy, 'Gemini CLI')
   const isCursorAfterEvent = target === 'cursor' && String(input.hook_event_name).startsWith('after')
   if (target === 'cursor') {
     if (!isCursorAfterEvent) process.stdout.write(cursorResponse(verdict, String(input.hook_event_name ?? '')))
-  } else {
+  } else if (t === 'gemini') process.stdout.write(geminiResponse(verdict))
+  else if (t === 'antigravity') process.stdout.write(antigravityResponse(verdict))
+  else {
     const out = claudeCodeResponse(verdict)
     if (out) process.stdout.write(out)
   }
@@ -335,7 +368,7 @@ export async function runHook(target: string | undefined): Promise<number> {
   if (target === 'claude-code' && insideCursorWithItsOwnHooks(input, cwd) && (verdict.decision !== 'deny' || actions.some(a => a.kind === 'write'))) return 0
   // A Cursor edit is recorded once, by afterFileEdit; preToolUse only records the edits it stopped.
   if (target === 'cursor' && input.hook_event_name === 'preToolUse' && verdict.decision !== 'deny') return 0
-  await logActivity(target, actions, verdict, basename(cwd))
+  await logActivity(t, actions, verdict, basename(cwd))
   return 0
 }
 
@@ -419,6 +452,60 @@ export function cursorHooksInstalled(cwd: string): boolean {
   return has(join(homedir(), '.cursor', 'hooks.json'))
 }
 
+/**
+ * Codex reads hooks from ~/.codex/hooks.json (every project) or .codex/hooks.json in a trusted project. Codex asks
+ * the person to review new hooks once (/hooks) before they run.
+ */
+export function installCodex(root: string, cmd: string): { path: string; changed: boolean } {
+  const path = join(root, '.codex', 'hooks.json')
+  const config = readJson(path)
+  config.hooks ??= {}
+  config.hooks.PreToolUse ??= []
+  const full = `${cmd} hook codex`
+  if (JSON.stringify(config.hooks.PreToolUse).includes('hook codex')) return { path, changed: false }
+  config.hooks.PreToolUse.push({ matcher: '*', hooks: [{ type: 'command', command: full, timeout: HOOK_TIMEOUT_SECONDS, statusMessage: 'Agent Verify is checking this' }] })
+  writeJson(path, config)
+  return { path, changed: true }
+}
+
+/**
+ * Gemini CLI reads hooks from ~/.gemini/settings.json (every project) or .gemini/settings.json in a project. It
+ * warns before running a project hook it hasn't seen. Timeouts are in milliseconds.
+ */
+export function installGemini(root: string, cmd: string): { path: string; changed: boolean } {
+  const path = join(root, '.gemini', 'settings.json')
+  const config = readJson(path)
+  config.hooks ??= {}
+  config.hooks.BeforeTool ??= []
+  if (JSON.stringify(config.hooks.BeforeTool).includes('hook gemini')) return { path, changed: false }
+  config.hooks.BeforeTool.push({ matcher: '*', hooks: [{ name: 'agentverify', type: 'command', command: `${cmd} hook gemini`, timeout: HOOK_TIMEOUT_SECONDS * 1000, description: 'Agent Verify checks each action before it runs' }] })
+  writeJson(path, config)
+  return { path, changed: true }
+}
+
+/**
+ * Antigravity reads hooks from ~/.gemini/config/hooks.json (every project) or .agents/hooks.json in a project (which
+ * runs once the folder is trusted). The file maps a hook name to its events. Timeouts are in seconds.
+ */
+export function antigravityHooksPath(root: string, global: boolean): string {
+  return global ? join(root, '.gemini', 'config', 'hooks.json') : join(root, '.agents', 'hooks.json')
+}
+export function installAntigravity(root: string, cmd: string, global: boolean): { path: string; changed: boolean } {
+  const path = antigravityHooksPath(root, global)
+  const config = readJson(path)
+  if (JSON.stringify(config).includes('hook antigravity')) return { path, changed: false }
+  config.agentverify = { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: `${cmd} hook antigravity`, timeout: HOOK_TIMEOUT_SECONDS }] }] }
+  writeJson(path, config)
+  return { path, changed: true }
+}
+
+/** Whether this computer seems to have Gemini CLI (~/.gemini/settings.json) or Antigravity (~/.gemini/antigravity-cli or ~/.gemini/config). */
+export const geminiOnThisComputer = (home: string = homedir()) => existsSync(join(home, '.gemini', 'settings.json')) || existsSync(join(home, '.gemini', 'oauth_creds.json'))
+export const antigravityOnThisComputer = (home: string = homedir()) => ['antigravity-cli', 'antigravity', 'config'].some(d => existsSync(join(home, '.gemini', d)))
+
+/** Whether this computer seems to have Codex (it keeps its settings in ~/.codex). */
+export const codexOnThisComputer = (home: string = homedir()) => existsSync(join(home, '.codex'))
+
 export function installCursor(root: string, cmd: string): { path: string; changed: boolean } {
   const path = join(root, '.cursor', 'hooks.json')
   const config = readJson(path)
@@ -451,7 +538,7 @@ const STARTER_POLICY: PolicyFile & { $comment: string } = {
 
 export async function runProtect(argv: string[], version: string, print: (s: string) => void): Promise<number> {
   const global = argv.includes('--global')
-  const which = argv.find(a => a === 'claude-code' || a === 'cursor')
+  const which = argv.find(a => (HOOK_TARGETS as string[]).includes(a))
   const root = global ? homedir() : process.cwd()
   const cmd = hookCommand(version)
   // An old global install would otherwise go unnoticed (and makes "npx agentverify" run it instead of the latest).
@@ -461,6 +548,10 @@ export async function runProtect(argv: string[], version: string, print: (s: str
   try {
     if (!which || which === 'claude-code') { const r = installClaudeCode(root, cmd); done.push(`${r.changed ? 'Added' : 'Already set up'}: Claude Code  (${r.path})`) }
     if (!which || which === 'cursor') { const r = installCursor(root, cmd); done.push(`${r.changed ? 'Added' : 'Already set up'}: Cursor       (${r.path})`) }
+    // Codex only when asked for, or when this computer has it: no stray .codex folder for people who don't use it.
+    if (which === 'codex' || (!which && codexOnThisComputer())) { const r = installCodex(root, cmd); done.push(`${r.changed ? 'Added' : 'Already set up'}: Codex        (${r.path}). In Codex, type /hooks once and approve it`) }
+    if (which === 'gemini' || (!which && geminiOnThisComputer())) { const r = installGemini(root, cmd); done.push(`${r.changed ? 'Added' : 'Already set up'}: Gemini CLI   (${r.path})`) }
+    if (which === 'antigravity' || (!which && antigravityOnThisComputer())) { const r = installAntigravity(root, cmd, global); done.push(`${r.changed ? 'Added' : 'Already set up'}: Antigravity  (${r.path})${global ? '' : '. Antigravity runs it once you trust this folder'}`) }
     const policyPath = join(global ? HOME_DIR : join(root, '.agentverify'), 'policy.json')
     if (!existsSync(policyPath)) { writeJson(policyPath, STARTER_POLICY); done.push(`Created team rules file: ${policyPath}`) }
   } catch (e) {

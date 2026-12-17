@@ -17,6 +17,7 @@ import { UseCases } from '@/components/home/UseCases'
 import { CTASection } from '@/components/home/CTASection'
 import { LogoMarquee } from '@/components/home/LogoMarquee'
 import { SecurityTeamsSection } from '@/components/home/SecurityTeamsSection'
+import { AttackTestingSection } from '@/components/home/AttackTestingSection'
 import { useAuthNav } from '@/components/auth/useAuthNav'
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
@@ -45,6 +46,7 @@ export default function Home() {
       <Hero openAuth={openAuth} />
       <LogoMarquee />
       <PublicScanDemo openAuth={openAuth} />
+      <AttackTestingSection />
       <ProofStrip />
       <TrustSignals />
       <ProblemSection />

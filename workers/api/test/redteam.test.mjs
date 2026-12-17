@@ -36,13 +36,11 @@ test('targets: public HTTPS only, valid template, headers stored encrypted', asy
   assert.ok(!row.headers_enc.includes('agent-secret'), 'auth header encrypted at rest')
 })
 
-test('ownership: tests cannot start until the token is on the agent’s own host; Pro only; limits', async () => {
+test('ownership: tests cannot start until the token is on the agent’s own host; free 1 a day, Pro 5; limits', async () => {
   const db = makeDb()
   const e = env(db)
   const t = (await createTarget(e, 'u', { url: 'https://agent.acme.com/chat' })).body
-  assert.equal((await startRun(e, 'u', t.id)).status, 402, 'Free accounts are pointed to Pro')
-  makePro(db, 'u')
-  assert.equal((await startRun(e, 'u', t.id)).status, 400, 'not verified yet')
+  assert.equal((await startRun(e, 'u', t.id)).status, 400, 'not verified yet, free or Pro')
   const wrong = async () => new Response('something else')
   assert.equal((await verifyTarget(e, 'u', t.id, wrong)).status, 400)
   let asked = ''
@@ -50,9 +48,14 @@ test('ownership: tests cannot start until the token is on the agent’s own host
   assert.equal((await verifyTarget(e, 'someone-else', t.id, right)).status, 404, 'cannot verify another account’s target')
   assert.equal((await verifyTarget(e, 'u', t.id, right)).status, 200)
   assert.equal(asked, 'https://agent.acme.com/.well-known/agentverify.txt')
-  assert.equal((await startRun(e, 'u', t.id)).status, 200)
+  assert.equal((await startRun(e, 'u', t.id)).status, 200, 'a free account can run the test')
   assert.equal((await startRun(e, 'u', t.id)).status, 409, 'one run at a time')
   db.raw.prepare("UPDATE redteam_runs SET status = 'done'").run()
+  const second = await startRun(e, 'u', t.id)
+  assert.equal(second.status, 402, 'free: one a day')
+  assert.match(second.body.error, /free plan includes 1 test run a day/)
+  assert.ok(second.body.upgradeUrl)
+  makePro(db, 'u')
   for (let i = 1; i < MAX_RUNS_PER_DAY; i++) { await startRun(e, 'u', t.id); db.raw.prepare("UPDATE redteam_runs SET status = 'done'").run() }
   assert.equal((await startRun(e, 'u', t.id)).status, 429, 'daily cap')
 })

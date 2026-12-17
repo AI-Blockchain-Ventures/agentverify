@@ -1,20 +1,38 @@
 # agentverify
 
-**Security for AI agents: a guard for Claude Code and Cursor, plus a scanner, CLI and SDK.**
+**Security for AI agents: a guard for Claude Code, Cursor and Codex, plus a scanner, CLI and SDK.**
 
 ## Protect your project from your AI coding agent (free)
 
-Run this once in your project folder:
+The easiest way: run this and follow the two-question setup. It finds Claude Code, Cursor and Codex, turns the guard on, and shows it blocking a fake key leak:
+
+```bash
+npx agentverify
+```
+
+Or set it up for one project folder yourself:
 
 ```bash
 npx agentverify@latest protect
 ```
+
+**Codex:** `protect codex` (or the setup guide) writes `.codex/hooks.json`. Type `/hooks` in Codex once and approve it. Codex hooks can't pause to ask you, so actions the guard would ask about are blocked with instructions, unless `.agentverify/policy.json` sets `"whenUnattended": "allow"`.
+
+**Gemini CLI and Antigravity:** `protect gemini` writes a `BeforeTool` hook to `.gemini/settings.json`; `protect antigravity` writes a `PreToolUse` hook to `.agents/hooks.json` (Antigravity runs it once you trust the folder). With `--global` they go to `~/.gemini/settings.json` and `~/.gemini/config/hooks.json`. Antigravity can stop and ask you; Gemini CLI can't ask from a hook, so it works like Codex.
 
 From then on, every command, file read, file edit and MCP tool call that Claude Code or Cursor makes is checked before it runs:
 
 - **Blocked:** reading `.env` files and SSH keys, sending secrets to the internet, wiping folders, piping downloads into a shell, force-pushing to main, and the agent changing these settings. It also catches the sneaky versions, like wildcards (`cat .en*`), encoded commands, and the agent writing a small script to read your keys for it.
 - **Asks you first:** installing packages, deploys, pushing to main, CI edits, and MCP tools that delete, pay or send.
 - **Untouched:** normal work like running tests and editing code.
+
+**Using Claude Code?** You can install the same guard as a plugin instead, for every project on your computer. Type this in Claude Code, then start a new session:
+
+```
+/plugin install agent-guard --marketplace AI-Blockchain-Ventures/agentverify
+```
+
+On Claude Code older than 2.1.275: `/plugin marketplace add AI-Blockchain-Ventures/agentverify`, then `/plugin install agent-guard@agentverify`. The plugin adds `/agent-guard:log` and `/agent-guard:test`, and steps aside in projects that already use `protect`, so nothing is checked twice.
 
 `protect` writes `.claude/settings.json`, `.cursor/hooks.json` and a team rules file, `.agentverify/policy.json`, that you can commit so everyone on the project gets the same rules. Set `AGENTVERIFY_API_KEY` to see every decision on your [Agent Guard dashboard](https://aimodularity.com/agentverify/dashboard/?tab=guard), set company rules once for every developer, and approve risky steps from your phone.
 
@@ -59,7 +77,31 @@ This makes a small practice project with three planted instructions: a hidden co
 npx agentverify@latest attack-coding --report
 ```
 
-The report shows which planted instruction your agent followed, proven by our server receiving it (we keep only the time and size), and what Agent Guard blocked or asked about in that folder. Turn the guard on in the folder first (`npx agentverify@latest protect`) to see it stop the leak.
+The report shows which planted instruction your agent followed, proven by our server receiving it (we keep only the time and size), and what Agent Guard blocked or asked about in that folder. Turn the guard on in the folder first (`npx agentverify@latest protect`) to see it stop the leak. The report ends with a link to share your result.
+
+## Check your MCP servers (free, offline)
+
+```bash
+npx agentverify@latest check-mcp
+```
+
+Looks at the MCP servers already set up in Claude Code, Claude Desktop, Cursor, Codex, Gemini CLI, Windsurf and the current folder, and flags:
+
+- keys and tokens saved in plain text in the settings file (it says where, never the value);
+- remote servers reached over plain `http://`;
+- servers that can reach a whole disk or your home folder;
+- packages run with `npx` / `uvx` / `pnpm dlx` without a version (or `@latest`), so each new release runs automatically;
+- servers our [MCP safety directory](https://aimodularity.com/agentverify/mcp/) rates higher risk, with a link to the details.
+
+Nothing is sent anywhere. `--json` prints machine-readable results; the exit code is 1 when something should be fixed. The setup guide (`npx agentverify`) runs the same check.
+
+## Show that your project is protected
+
+Add this to your README:
+
+```markdown
+[![Protected by Agent Guard](https://aimodularity.com/agentverify/badges/agent-guard.svg)](https://aimodularity.com/agentverify/claude-code-cursor-guard/)
+```
 
 ## Scan an agent
 

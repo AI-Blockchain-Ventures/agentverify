@@ -1,0 +1,11 @@
+{
+  "name": "agent-guard",
+  "displayName": "Agent Guard",
+  "version": "2.5.0",
+  "description": "Checks every action Claude Code takes before it runs. Blocks leaking keys and .env files, deleting your files and hidden instructions from READMEs or web pages; asks you before risky commands like installing packages. Free, runs on your computer, nothing is sent anywhere unless you connect an Agent Verify account.",
+  "author": { "name": "AI Blockchain Ventures LLC", "email": "hello@aiblockchainventures.com", "url": "https://aimodularity.com/agentverify/" },
+  "homepage": "https://aimodularity.com/agentverify/claude-code-cursor-guard/",
+  "repository": "https://github.com/AI-Blockchain-Ventures/agentverify",
+  "license": "MIT",
+  "keywords": ["security", "guard", "prompt-injection", "secrets", "hooks", "agent-safety"]
+}

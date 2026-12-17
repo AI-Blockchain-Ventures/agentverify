@@ -7,7 +7,7 @@ import { test, expect } from '@playwright/test'
 test('landing page loads with the real hero copy and CTAs', async ({ page }) => {
   await page.goto('./')
   await expect(page).toHaveTitle('Agent Verify — AI Agent Security & Claude Code Guard')
-  await expect(page.getByRole('heading', { name: /Security for AI agents, from first commit to production/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Your AI coding agent can be tricked into leaking your keys/i })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Scan an agent free' })).toHaveAttribute('href', '#public-scan')
   await expect(page.getByRole('button', { name: 'Create free account' }).first()).toBeVisible()
   await expect(page.getByRole('link', { name: 'View Sample Report' })).toHaveAttribute('href', '/agentverify/report/demo/')

@@ -1,0 +1,15 @@
+{
+  "name": "agentverify",
+  "description": "Agent Verify plugins for Claude Code: Agent Guard checks every action your coding agent takes and blocks the dangerous ones.",
+  "owner": { "name": "AI Blockchain Ventures LLC", "email": "hello@aiblockchainventures.com" },
+  "plugins": [
+    {
+      "name": "agent-guard",
+      "source": "./plugins/agent-guard",
+      "description": "Blocks your coding agent from leaking keys, deleting your files or running hidden instructions, and asks you before risky commands. Free, runs on your computer.",
+      "version": "2.5.0",
+      "category": "security",
+      "homepage": "https://aimodularity.com/agentverify/claude-code-cursor-guard/"
+    }
+  ]
+}

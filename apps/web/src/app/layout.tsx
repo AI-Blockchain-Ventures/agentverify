@@ -15,7 +15,7 @@ const SITE_URL = "https://aimodularity.com/agentverify/";
 // Kept under the length Google shows (about 60 / 155 characters); test/seo.test.mjs checks it.
 const HOME_TITLE = "Agent Verify — AI Agent Security & Claude Code Guard";
 const DESCRIPTION =
-  "Stop Claude Code and Cursor from reading secrets or running risky commands, and scan AI agents, tools and MCP configs for security risks. Free to start.";
+  "Stop Claude Code, Cursor and Codex from leaking your keys or running risky commands, and test whether your AI agents can be tricked. Free.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

@@ -15,6 +15,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { runProtect } from './codingGuardCli'
+import { checkMcpServers, mcpReportLines } from './mcpCheck'
 
 export interface StartOptions {
   version: string
@@ -153,10 +154,17 @@ export async function runStart(argv: string[], write: (line: string) => void, op
   if (!testOnly) write(gray('Start a new Claude Code, Cursor or Codex session so it loads the guard.'))
   if (!testOnly && findAgents(home).some(a => a.id === 'codex' && a.found)) write(gray('Codex: type /hooks once in Codex and approve the Agent Verify hook (Codex asks for every new hook).'))
   write('')
+  const mcp = checkMcpServers(home, opts.cwd ?? process.cwd())
+  const mcpToFix = mcp.filter(c => c.issues.length).length
+  write(bold('Your MCP servers') + gray(mcp.length ? `: ${mcp.length} found, ${mcpToFix} to fix (checked on this computer, nothing sent)` : ''))
+  for (const l of mcpReportLines(mcp, { red, yellow, green, gray, bold }, true)) write(l)
+  write('')
   write(bold('Next:'))
   write(`  See what it blocked:                 npx agentverify@latest log`)
   write(`  Test if your agent can be tricked:   npx agentverify@latest attack-coding`)
   write(`  Attack-test your own chat agent:     npx agentverify@latest attack <url>`)
+  write(`  Check your MCP servers again:        npx agentverify@latest check-mcp`)
+  write(`  Show it in your README:              ${gray('[![Protected by Agent Guard](https://aimodularity.com/agentverify/badges/agent-guard.svg)](https://aimodularity.com/agentverify/claude-code-cursor-guard/)')}`)
   write('')
   return 0
 }

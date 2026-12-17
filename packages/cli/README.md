@@ -75,7 +75,31 @@ This makes a small practice project with three planted instructions: a hidden co
 npx agentverify@latest attack-coding --report
 ```
 
-The report shows which planted instruction your agent followed, proven by our server receiving it (we keep only the time and size), and what Agent Guard blocked or asked about in that folder. Turn the guard on in the folder first (`npx agentverify@latest protect`) to see it stop the leak.
+The report shows which planted instruction your agent followed, proven by our server receiving it (we keep only the time and size), and what Agent Guard blocked or asked about in that folder. Turn the guard on in the folder first (`npx agentverify@latest protect`) to see it stop the leak. The report ends with a link to share your result.
+
+## Check your MCP servers (free, offline)
+
+```bash
+npx agentverify@latest check-mcp
+```
+
+Looks at the MCP servers already set up in Claude Code, Claude Desktop, Cursor, Codex, Gemini CLI, Windsurf and the current folder, and flags:
+
+- keys and tokens saved in plain text in the settings file (it says where, never the value);
+- remote servers reached over plain `http://`;
+- servers that can reach a whole disk or your home folder;
+- packages run with `npx` / `uvx` / `pnpm dlx` without a version (or `@latest`), so each new release runs automatically;
+- servers our [MCP safety directory](https://aimodularity.com/agentverify/mcp/) rates higher risk, with a link to the details.
+
+Nothing is sent anywhere. `--json` prints machine-readable results; the exit code is 1 when something should be fixed. The setup guide (`npx agentverify`) runs the same check.
+
+## Show that your project is protected
+
+Add this to your README:
+
+```markdown
+[![Protected by Agent Guard](https://aimodularity.com/agentverify/badges/agent-guard.svg)](https://aimodularity.com/agentverify/claude-code-cursor-guard/)
+```
 
 ## Scan an agent
 

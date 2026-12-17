@@ -121,6 +121,7 @@ agentverify scan ./agents --key av_your_key`}</CodeBlock>
 agentverify scan --file <file> --key <api-key>
 agentverify attack <url> [--body <json>] [--reply <path>] [-H "Name: value"] [--ci]
 agentverify attack-coding [folder] | --report [folder]
+agentverify check-mcp [--json]
 agentverify --help
 agentverify --version`}</CodeBlock>
               <p>Common flags:</p>

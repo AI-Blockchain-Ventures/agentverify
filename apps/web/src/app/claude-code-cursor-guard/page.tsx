@@ -127,6 +127,14 @@ export default function GuardPage() {
           </div>
         </section>
 
+        <section className="mt-12" aria-labelledby="badge">
+          <h2 id="badge" style={{ color: 'var(--text-primary)' }} className="text-2xl font-semibold tracking-tight">Show it in your README</h2>
+          <p style={{ color: 'var(--text-secondary)' }} className="mt-2 text-sm leading-6">Let contributors know AI agents working on your project are guarded. Paste this into your README:</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <p className="mt-3"><img src="/agentverify/badges/agent-guard.svg" alt="Protected by Agent Guard" width={186} height={20} /></p>
+          <div className="mt-3 max-w-3xl"><CodeBlock code="[![Protected by Agent Guard](https://aimodularity.com/agentverify/badges/agent-guard.svg)](https://aimodularity.com/agentverify/claude-code-cursor-guard/)" label="Markdown for your README" /></div>
+        </section>
+
         <section className="mt-12">
           <h2 style={{ color: 'var(--text-primary)' }} className="text-2xl font-semibold tracking-tight">Questions</h2>
           <div className="mt-4 space-y-2">

@@ -9,6 +9,9 @@ All notable changes to the `agentverify` CLI/SDK package are documented here.
 - **Agent Guard for OpenAI Codex:** `agentverify protect codex` / `hook codex`. Reads Codex shell commands and `apply_patch` edits (including the new code), blocks what's dangerous, and blocks what would normally ask you (Codex hooks can't ask) unless `whenUnattended` says allow or approve. The agent can't edit `.codex/hooks.json` or `.codex/config.toml`. Plain `protect` adds Codex only on computers that use it.
 - **Agent Guard as a Claude Code plugin.** Type `/plugin install agent-guard --marketplace AI-Blockchain-Ventures/agentverify` in Claude Code. It runs the same checks as `protect` on every project on your computer, and adds `/agent-guard:log` and `/agent-guard:test`. In a project that already has the guard from `protect`, the plugin steps aside, so each action is checked once.
 - `agentverify hook claude-code --plugin` (used by the plugin).
+- **`agentverify check-mcp`:** finds risky MCP servers already set up in Claude Code, Claude Desktop, Cursor, Codex, Gemini CLI and Windsurf: keys saved in plain text, plain-http servers, whole-disk access, unpinned packages, and servers our directory rates higher risk. Offline; key values are never shown. The setup guide runs it too.
+- `attack-coding --report` ends with a link to share the result (`shareUrl` in `--json`).
+- A "Protected by Agent Guard" README badge; the setup guide prints the Markdown.
 
 ### Changed
 - Website: the version badge now follows the real version (it was stuck at 2.1), the home page shows attack testing and the plugin, and What's new covers 2.2 to 2.5.

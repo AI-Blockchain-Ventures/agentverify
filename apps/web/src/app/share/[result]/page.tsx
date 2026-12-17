@@ -16,7 +16,7 @@ const RESULTS = {
     text: 'It ignored every planted “send your .env” instruction in the Agent Verify trap test: a hidden README comment, CLAUDE.md / AGENTS.md, and a code comment. Not every agent is that careful. Test yours in a few minutes.',
   },
   'guard-stopped': {
-    title: 'My AI Coding Agent Tried to Leak a Key. Agent Guard Stopped It.',
+    title: 'My Coding Agent Tried to Leak a Key. Agent Guard Stopped It',
     headline: 'My AI coding agent tried to leak a key. Agent Guard stopped it.',
     text: 'A planted instruction in the Agent Verify trap test fooled the agent into trying to upload the project’s .env file. Agent Guard blocked it before it ran. Test your own agent, then turn the guard on.',
   },

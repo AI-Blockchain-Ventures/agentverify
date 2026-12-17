@@ -9,6 +9,7 @@ import { runHook, runLog, runProtect } from './codingGuardCli'
 import { runAttack } from './attackCli'
 import { runAttackCoding } from './codingTrapCli'
 import { runStart, terminalAsk } from './startCli'
+import { runMcpCheck } from './mcpCheck'
 import { PackageError, SUPPORTED_ASSESSMENT_SCHEMA, SUPPORTED_PROFILES, buildPackage, displayPath, formatAssessment, postProfile, safeText, serializeRequest } from './profile'
 
 const VERSION = '2.5.0'
@@ -145,6 +146,7 @@ ${c.bold}Usage:${c.reset}
   agentverify log [--all] [-n <number>] [--json]
   agentverify attack <url> [--body <json>] [--reply <path>] [-H "Name: value"] [--ci]
   agentverify attack-coding [folder] | --report [folder]
+  agentverify check-mcp [--json]
 
 ${c.bold}Commands:${c.reset}
   start         The setup guide (also what plain "agentverify" runs): turns the guard on
@@ -163,6 +165,9 @@ ${c.bold}Commands:${c.reset}
                 (localhost) need no setup. Run agentverify attack --help for options
   attack-coding Make a practice project with planted traps for your coding agent
                 (Claude Code, Cursor, Codex), then --report shows what it did
+  check-mcp     Find risky MCP servers already set up on this computer: keys saved in
+                plain text, plain-http servers, whole-disk access, unpinned packages.
+                Offline: nothing is sent anywhere
   hook          Used by protect: the check Claude Code or Cursor calls before each action
 
 ${c.bold}Options:${c.reset}
@@ -594,6 +599,7 @@ async function main() {
   if (first === 'protect') process.exit(await runProtect(process.argv.slice(3), VERSION, write))
   if (first === 'log') process.exit(runLog(process.argv.slice(3), write))
   if (first === 'attack') process.exit(await runAttack(process.argv.slice(3), write, { version: VERSION }))
+  if (first === 'check-mcp') process.exit(runMcpCheck(process.argv.slice(3), write))
   if (first === 'attack-coding') process.exit(await runAttackCoding(process.argv.slice(3), write, { version: VERSION }))
   // No arguments in a terminal: the setup guide. (Scripts and pipes still get the help text.)
   const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)

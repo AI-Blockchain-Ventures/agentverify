@@ -15,7 +15,7 @@ const nav = await load('dashboardNav.ts')
 const start = await load('startHere.ts')
 
 // --- every page is still reachable from the menu, and nothing appears twice ---
-const ALL = ['overview', 'agents', 'scan', 'reports', 'checks', 'policies', 'workspace', 'billing', 'integrations', 'github', 'guard', 'redteam', 'profiles', 'api', 'connect', 'settings']
+const ALL = ['overview', 'agents', 'scan', 'ship', 'reports', 'checks', 'policies', 'workspace', 'billing', 'integrations', 'github', 'guard', 'redteam', 'profiles', 'api', 'connect', 'settings']
 const menuIds = [...nav.NAV_SECTIONS.flatMap(s => s.items), ...nav.NAV_FOOTER].map(i => i.id)
 assert.equal(new Set(menuIds).size, menuIds.length, 'no menu item appears twice')
 assert.ok(menuIds.length <= 11, `the menu stays short (${menuIds.length} items)`)
@@ -32,7 +32,7 @@ assert.equal(nav.resolveTab(null), 'overview')
 assert.equal(nav.resolveTab('__proto__'), 'overview', 'odd values fall back to Home')
 
 // --- the right menu item lights up ---
-for (const t of ['scan', 'reports', 'agents', 'checks', 'policies']) assert.equal(nav.menuItemFor(t), 'scan', `${t} lives under "Scan an agent"`)
+for (const t of ['scan', 'ship', 'reports', 'agents', 'checks', 'policies']) assert.equal(nav.menuItemFor(t), 'scan', `${t} lives under "Scan an agent"`)
 assert.equal(nav.menuItemFor('api'), 'connect')
 assert.equal(nav.menuItemFor('guard'), 'guard')
 

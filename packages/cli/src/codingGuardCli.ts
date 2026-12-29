@@ -14,6 +14,10 @@ import { homedir, hostname } from 'os'
 import { dirname, join, resolve, basename } from 'path'
 import { CURSOR_WRITE_TOOLS, wantsRemoteApproval, buildPolicy, claudeCodeResponse, combine, cursorResponse, evaluate, forUnattended, fromClaudeCode, fromCodex, forCodex, fromCursor, fromGemini, fromAntigravity, geminiResponse, antigravityResponse, previewAction, type AgentAction, type CompanyPolicyFile, type PolicyFile, type Verdict } from './codingGuard'
 
+import { apiKey } from './credentials'
+import { finishConnecting } from './connect'
+import { checkStop, STOP_REASON, type StopMemory } from './stopSwitch'
+
 export type HookTarget = 'claude-code' | 'cursor' | 'codex' | 'gemini' | 'antigravity'
 const HOOK_TARGETS: HookTarget[] = ['claude-code', 'cursor', 'codex', 'gemini', 'antigravity']
 const API_BASE = (process.env.AGENTVERIFY_API_URL ?? 'https://agentverify-api.agentverify.workers.dev').replace(/\/v1\/scan$/, '')
@@ -171,7 +175,7 @@ const COMPANY_TTL_MS = 5 * 60_000
  * project rules still apply.
  */
 export async function loadCompanyPolicy(opts: { now?: number; fetchImpl?: typeof fetch; cachePath?: string } = {}): Promise<{ policy: CompanyPolicyFile | null; problems: string[]; from: 'none' | 'cache' | 'download' | 'stale-cache' }> {
-  const key = process.env.AGENTVERIFY_API_KEY
+  const key = apiKey()
   if (!key) return { policy: null, problems: [], from: 'none' }
   const now = opts.now ?? Date.now()
   const cachePath = opts.cachePath ?? COMPANY_CACHE
@@ -183,7 +187,7 @@ export async function loadCompanyPolicy(opts: { now?: number; fetchImpl?: typeof
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 1500)
   try {
-    const res = await (opts.fetchImpl ?? fetch)(`${API_BASE}/v1/guard/policy`, { signal: ctrl.signal, headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'agentverify-coding-guard/2.5.0' } })
+    const res = await (opts.fetchImpl ?? fetch)(`${API_BASE}/v1/guard/policy`, { signal: ctrl.signal, headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'agentverify-coding-guard/2.6.0' } })
     if (res.ok) {
       const body = (await res.json()) as { policy?: CompanyPolicyFile | null }
       const policy = body && typeof body.policy === 'object' ? body.policy ?? null : null
@@ -201,19 +205,51 @@ export async function loadCompanyPolicy(opts: { now?: number; fetchImpl?: typeof
   return { policy: null, problems: ['could not reach Agent Verify to load company rules'], from: 'none' }
 }
 
+/** Whether a person pressed "Stop all AIs". Remembered in ~/.agentverify so a stop holds without a network. */
+async function allStopped(ai: string, fresh = false): Promise<boolean> {
+  const key = apiKey()
+  if (!key) return false
+  const path = join(HOME_DIR, `stop-${createHash('sha256').update(key).digest('hex').slice(0, 16)}-${ai.toLowerCase().replace(/[^a-z]+/g, '-')}.json`)
+  let last: StopMemory | null = null
+  try { const m = JSON.parse(readFileSync(path, 'utf8')); if (typeof m?.stopped === 'boolean' && typeof m.at === 'number') last = m } catch { /* never checked yet */ }
+  if (fresh && last) last = { ...last, at: 0 }
+  const next = await checkStop({ apiKey: key, apiBase: API_BASE, ai, last })
+  if (next !== last) {
+    try {
+      mkdirSync(HOME_DIR, { recursive: true })
+      const tmp = `${path}.${process.pid}.tmp`
+      writeFileSync(tmp, JSON.stringify(next))
+      renameSync(tmp, path)
+    } catch { /* a read-only home folder just means no memory */ }
+  }
+  return next.stopped
+}
+
+/**
+ * The answer that blocks this action while everything is stopped. Claude Code and Gemini CLI can also be told to end
+ * the whole run; Codex ignores a block that carries that field, so it (and the others) get a plain block.
+ */
+export function stoppedResponse(t: HookTarget, event: string, insideCursor = false): string {
+  const why = `Agent Verify: ${STOP_REASON}. Stop now and do not try anything else.`
+  if (t === 'cursor') return JSON.stringify(event === 'beforeReadFile' ? { permission: 'deny', user_message: why } : { permission: 'deny', user_message: why, agent_message: why })
+  if (t === 'antigravity') return JSON.stringify({ decision: 'deny', reason: why })
+  if (t === 'gemini') return JSON.stringify({ decision: 'deny', reason: why, continue: false, stopReason: why })
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why }, ...(t === 'claude-code' && !insideCursor ? { continue: false, stopReason: why } : {}) })
+}
+
 export const APPROVAL_WAIT_SECONDS = 120
 
 /**
- * Asks a person on the Agent Verify dashboard and waits for Approve or Deny (Slack/email ping goes out too).
+ * Asks a person on their phone (or the dashboard) and waits for Allow or Block. Slack/email pings go out too.
  * Anything other than a clear "approved" (denied, timed out, offline, no key) means the action is blocked.
  */
 export async function requestRemoteApproval(req: { agent: string; tool: string; preview: string; reason: string; rule: string | null }, opts: { fetchImpl?: typeof fetch; pollMs?: number; waitSeconds?: number; now?: () => number; sleep?: (ms: number) => Promise<void> } = {}): Promise<'approved' | 'denied' | 'expired' | 'unavailable'> {
-  const key = process.env.AGENTVERIFY_API_KEY
+  const key = apiKey()
   if (!key) return 'unavailable'
   const f = opts.fetchImpl ?? fetch
   const now = opts.now ?? Date.now
   const sleep = opts.sleep ?? (ms => new Promise(r => setTimeout(r, ms)))
-  const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'User-Agent': 'agentverify-coding-guard/2.5.0' }
+  const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'User-Agent': 'agentverify-coding-guard/2.6.0' }
   const call = async (path: string, init: RequestInit = {}) => {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), 5000)
@@ -227,7 +263,7 @@ export async function requestRemoteApproval(req: { agent: string; tool: string; 
     id = String(((await res.json()) as { id?: string }).id ?? '')
     if (!id) return 'unavailable'
   } catch { return 'unavailable' }
-  process.stderr.write(`Agent Verify: waiting up to ${Math.round(wait / 60)} min for a person to approve this on the dashboard…\n`)
+  process.stderr.write(`Agent Verify: waiting up to ${Math.round(wait / 60)} min for an answer on your phone or the dashboard…\n`)
   const deadline = now() + (wait + 5) * 1000
   while (now() < deadline) {
     await sleep(opts.pollMs ?? 2000)
@@ -259,7 +295,7 @@ async function logActivity(target: HookTarget, actions: AgentAction[], verdict: 
   const events: GuardLogEvent[] = actions.filter(a => a.kind !== 'code' || actions.length === 1).map(a => ({ agent, tool: a.agentTool ?? a.kind, decision: decisionOverride ?? LOG_DECISION[verdict.decision], reason: verdict.rule ? `${verdict.reason} (rule ${verdict.rule})` : verdict.reason, argsPreview: previewAction(a), at: new Date().toISOString() }))
   // Always kept on this computer (no account needed); `agentverify log` reads it.
   appendLocalLog(events)
-  const key = process.env.AGENTVERIFY_API_KEY
+  const key = apiKey()
   if (!key || process.env.AGENTVERIFY_GUARD_LOG === 'off') return
   let batch: GuardLogEvent[] = events
   try {
@@ -276,7 +312,7 @@ async function logActivity(target: HookTarget, actions: AgentAction[], verdict: 
   try {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), 1500)
-    const res = await fetch(`${API_BASE}/v1/guard/events`, { method: 'POST', signal: ctrl.signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'User-Agent': 'agentverify-coding-guard/2.5.0' }, body: JSON.stringify({ events: batch.slice(-100) }) })
+    const res = await fetch(`${API_BASE}/v1/guard/events`, { method: 'POST', signal: ctrl.signal, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'User-Agent': 'agentverify-coding-guard/2.6.0' }, body: JSON.stringify({ events: batch.slice(-100) }) })
     clearTimeout(t)
     if (res.ok && existsSync(QUEUE)) unlinkSync(QUEUE)
   } catch { /* offline: the queue is kept and sent next time */ }
@@ -318,10 +354,22 @@ export async function runHook(target: string | undefined, opts: { plugin?: boole
   const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : workspace || process.cwd()
   if (opts.plugin && target === 'claude-code' && protectHookInstalled(cwd, opts.home)) return 0
   startedByCursor = typeof input.cursor_version === 'string'
+  const eventName = String(input.hook_event_name ?? '')
+  // "Stop all AIs" comes first and covers every tool, including ones the guard has no rules for.
+  await finishConnecting()
+  const [halted, company] = await Promise.all([eventName.startsWith('after') ? false : allStopped(agentApp(t)), loadCompanyPolicy()])
   const { file } = loadPolicyFile(cwd)
-  const company = await loadCompanyPolicy()
   const { policy } = buildPolicy(file, company.policy)
   const actions = t === 'cursor' ? fromCursor(input) : t === 'codex' ? fromCodex(input) : t === 'gemini' ? fromGemini(input) : t === 'antigravity' ? fromAntigravity(input) : fromClaudeCode(input)
+  const stopHere = async () => {
+    process.stdout.write(stoppedResponse(t, eventName, startedByCursor))
+    const toolCall = input.toolCall as { name?: unknown } | undefined
+    const name = String(input.tool_name ?? toolCall?.name ?? t)
+    const what: AgentAction[] = actions.length ? actions : [{ kind: 'mcp', tool: name, agentTool: name }]
+    if (!(t === 'claude-code' && insideCursorWithItsOwnHooks(input, cwd))) await logActivity(t, what, { decision: 'deny', rule: null, reason: STOP_REASON }, basename(cwd))
+    return 0
+  }
+  if (halted) return stopHere()
   if (!actions.length) {
     if (target === 'cursor') process.stdout.write(cursorResponse({ decision: 'allow', rule: null, reason: '' }, String(input.hook_event_name ?? '')))
     if (t === 'gemini' || t === 'antigravity') process.stdout.write('{}')
@@ -331,23 +379,32 @@ export async function runHook(target: string | undefined, opts: { plugin?: boole
   const permissionMode = typeof input.permission_mode === 'string' ? input.permission_mode : undefined
   const event = String(input.hook_event_name ?? '')
   const agentLabel = `${agentApp(t)} · ${basename(cwd)} · ${hostname().slice(0, 40)}`
-  // Nobody at the screen, and the rules say a person decides on the dashboard: ask there and wait.
+  // Cursor also runs Claude Code's hooks. Its own hooks ask the phone, so this one must not ask a second time.
+  if (target === 'claude-code' && policy.whenUnattended === 'phone' && verdict.decision === 'ask' && insideCursorWithItsOwnHooks(input, cwd)) return 0
+  // A person decides on their phone or the dashboard: ask there and wait.
   if (wantsRemoteApproval(verdict, policy, { target: t, permissionMode, event })) {
     const main = actions.find(a => a.kind !== 'code') ?? actions[0]
-    const outcome = await requestRemoteApproval({ agent: agentLabel, tool: main.agentTool ?? main.kind, preview: previewAction(main), reason: verdict.reason, rule: verdict.rule })
-    const base = `Agent Verify: ${verdict.reason}${verdict.rule ? ` (rule ${verdict.rule})` : ''}.`
-    const approved = outcome === 'approved'
-    const why = approved ? `${base} A person approved this on the Agent Verify dashboard.`
-      : outcome === 'denied' ? `${base} A person denied this on the Agent Verify dashboard. Do not try another way to do this.`
-      : outcome === 'expired' ? `${base} Nobody approved it in time, so it was blocked. Ask the user.`
-      : `${base} It needs a person's OK and the Agent Verify dashboard could not be reached, so it was blocked. Ask the user.`
-    if (target === 'cursor') process.stdout.write(JSON.stringify(event === 'beforeReadFile' ? { permission: approved ? 'allow' : 'deny', ...(approved ? {} : { user_message: why }) } : { permission: approved ? 'allow' : 'deny', user_message: why, agent_message: why }))
-    else if (t === 'gemini') process.stdout.write(approved ? '{}' : JSON.stringify({ decision: 'deny', reason: why }))
-    else if (!(target === 'codex' && approved)) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: approved ? 'allow' : 'deny', permissionDecisionReason: why } }))
-    if (!(target === 'claude-code' && approved && insideCursorWithItsOwnHooks(input, cwd))) {
-      await logActivity(t, actions, { decision: approved ? 'allow' : 'deny', rule: verdict.rule, reason: why.replace(/^Agent Verify: /, '') }, basename(cwd), approved ? 'approved' : outcome === 'denied' ? 'rejected' : 'blocked')
+    const outcome = await requestRemoteApproval({ agent: agentLabel, tool: main.agentTool ?? main.kind, preview: previewAction(main, 1900), reason: verdict.reason, rule: verdict.rule })
+    // Stopped while waiting, or just after someone allowed it: the stop wins.
+    if (await allStopped(agentApp(t), true)) return stopHere()
+    // Someone is at the screen and the phone couldn't be reached: ask the normal way instead of blocking.
+    const canAskHere = policy.whenUnattended === 'phone' && !wantsRemoteApproval(verdict, { ...policy, whenUnattended: 'approve' }, { target: t, permissionMode, event })
+    if (!(outcome === 'unavailable' && canAskHere)) {
+      const base = `Agent Verify: ${verdict.reason}${verdict.rule ? ` (rule ${verdict.rule})` : ''}.`
+      const approved = outcome === 'approved'
+      const why = approved ? `${base} A person allowed this in Agent Verify.`
+        : outcome === 'denied' ? `${base} A person blocked this in Agent Verify. Do not try another way to do this.`
+        : outcome === 'expired' ? `${base} Nobody answered in time, so it was blocked. Ask the user.`
+        : `${base} It needs a person's OK and Agent Verify could not be reached, so it was blocked. Ask the user.`
+      if (target === 'cursor') process.stdout.write(JSON.stringify(event === 'beforeReadFile' ? { permission: approved ? 'allow' : 'deny', ...(approved ? {} : { user_message: why }) } : { permission: approved ? 'allow' : 'deny', user_message: why, agent_message: why }))
+      else if (t === 'antigravity') process.stdout.write(approved ? '{}' : JSON.stringify({ decision: 'deny', reason: why }))
+      else if (t === 'gemini') process.stdout.write(approved ? '{}' : JSON.stringify({ decision: 'deny', reason: why }))
+      else if (!(target === 'codex' && approved)) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: approved ? 'allow' : 'deny', permissionDecisionReason: why } }))
+      if (!(target === 'claude-code' && approved && insideCursorWithItsOwnHooks(input, cwd))) {
+        await logActivity(t, actions, { decision: approved ? 'allow' : 'deny', rule: verdict.rule, reason: why.replace(/^Agent Verify: /, '') }, basename(cwd), approved ? 'approved' : outcome === 'denied' ? 'rejected' : 'blocked')
+      }
+      return 0
     }
-    return 0
   }
   if (target === 'claude-code') verdict = forUnattended(verdict, permissionMode, policy)
   if (target === 'codex') verdict = forCodex(verdict, policy)
@@ -570,7 +627,7 @@ export async function runProtect(argv: string[], version: string, print: (s: str
     '',
     `Try it:  echo '{"tool_name":"Bash","tool_input":{"command":"cat .env"}}' | ${cmd} hook claude-code`,
     `See what was blocked:  ${cmd === 'agentverify' ? 'agentverify' : 'npx agentverify@latest'} log   (saved on this computer)`,
-    process.env.AGENTVERIFY_API_KEY ? 'Activity is also sent to your Agent Guard dashboard.' : 'Set AGENTVERIFY_API_KEY to also see every action in your Agent Guard dashboard.',
+    apiKey() ? 'Activity is also sent to your Agent Guard dashboard.' : 'To see every action on your dashboard and answer from your phone, run: npx agentverify@latest setup',
     cmd === 'agentverify' ? '' : oldGlobal
       ? `Note: an older Agent Verify (${oldGlobal}) is installed on this computer. The hooks use ${version} instead. To update it: npm install -g agentverify@latest`
       : 'Tip: run "npm install -g agentverify" so each check starts faster, then run protect again.',

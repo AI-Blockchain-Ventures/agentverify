@@ -39,19 +39,18 @@ test('State of MCP Security report shows computed numbers and links to servers',
   expect(overflow).toBeLessThanOrEqual(1)
 })
 
-test('the homepage announcement opens the Claude Code & Cursor guard page', async ({ page }) => {
+test("the homepage announcement opens the What's new page", async ({ page }) => {
   await page.goto('./')
-  await page.getByRole('link', { name: /Agent Verify 2\.1 · Guard for Claude Code/ }).click()
-  await expect(page).toHaveURL(/\/claude-code-cursor-guard\/$/)
-  await expect(page.getByRole('heading', { level: 1, name: /Stop your AI coding agent/ })).toBeVisible()
-  await expect(page.getByText('npx agentverify@latest protect').first()).toBeVisible()
+  await page.getByRole('link', { name: /Agent Verify 2\.6 · Claude Code plugin, Codex and attack tests/ }).click()
+  await expect(page).toHaveURL(/\/whats-new\/$/)
+  await expect(page.getByRole('heading', { level: 1, name: /What's new in 2\.6/ })).toBeVisible()
 })
 
 test("What's new is still linked from every page's footer", async ({ page }) => {
   await page.goto('./')
-  await page.locator('footer').getByRole('link', { name: "What's new in 2.1" }).click()
+  await page.locator('footer').getByRole('link', { name: "What's new in 2.6" }).click()
   await expect(page).toHaveURL(/\/whats-new\/$/)
-  await expect(page.getByRole('heading', { level: 1, name: "What's new in 2.1" })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: "What's new in 2.6" })).toBeVisible()
 })
 
 test('new homepage examples load into the free scan box', async ({ page }) => {
@@ -63,8 +62,16 @@ test('new homepage examples load into the free scan box', async ({ page }) => {
   await expect(page.locator('#public-scan-input')).toHaveValue(/pull_request_target/)
 })
 
+test('the approve-from-phone page explains it and shows the ship command', async ({ page }) => {
+  await page.goto('approve-ai-from-phone/')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/Approve your AI/i)
+  await expect(page.getByRole('heading', { name: 'How it works' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Questions people ask' })).toBeVisible()
+  await expect(page.getByText('Can I approve Claude Code from my phone?')).toBeVisible()
+})
+
 test('every public page has exactly one site header and one site footer', async ({ page }) => {
-  for (const path of ['./', 'pricing/', 'developers/', 'docs/', 'mcp/', 'checks/', 'state-of-mcp-security/', 'state-of-agent-security/', 'whats-new/', 'trust/', 'report/demo/', 'agentspoofed/', 'owasp-agentic-skills/', 'privacy/', 'terms/']) {
+  for (const path of ['./', 'pricing/', 'developers/', 'docs/', 'mcp/', 'checks/', 'state-of-mcp-security/', 'state-of-agent-security/', 'whats-new/', 'trust/', 'report/demo/', 'agentspoofed/', 'owasp-agentic-skills/', 'approve-ai-from-phone/', 'privacy/', 'terms/']) {
     await page.goto(path)
     await expect(page.locator('footer:has(a[aria-label="Agent Verify home"])'), `${path} site footers`).toHaveCount(1)
     await expect(page.locator('header a[aria-label="Agent Verify home"]'), `${path} site headers`).toHaveCount(1)
@@ -72,7 +79,7 @@ test('every public page has exactly one site header and one site footer', async 
 })
 
 test('no page scrolls sideways (phones included)', async ({ page }) => {
-  for (const path of ['./', 'pricing/', 'developers/', 'docs/', 'mcp/', 'checks/', 'checks/av-mcp-105/', 'mcp/playwright-mcp/', 'state-of-mcp-security/', 'state-of-agent-security/', 'whats-new/', 'trust/', 'report/demo/', 'agentspoofed/', 'privacy/', 'terms/']) {
+  for (const path of ['./', 'pricing/', 'developers/', 'docs/', 'mcp/', 'checks/', 'checks/av-mcp-105/', 'mcp/playwright-mcp/', 'state-of-mcp-security/', 'state-of-agent-security/', 'whats-new/', 'trust/', 'report/demo/', 'agentspoofed/', 'approve-ai-from-phone/', 'privacy/', 'terms/']) {
     await page.goto(path)
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow, `${path} scrolls sideways by ${overflow}px`).toBeLessThanOrEqual(1)

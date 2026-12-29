@@ -9,6 +9,7 @@ import { Sidebar } from '@/components/layout/Sidebar'
 import { BottomNav } from '@/components/layout/BottomNav'
 import { MobileNavDrawer } from '@/components/layout/MobileNav'
 import { ScannerPanel } from '@/components/scanner/ScannerPanel'
+import { SafeToShip } from '@/components/dashboard/SafeToShip'
 import { ReportList } from '@/components/dashboard/ReportList'
 import { APIAccess } from '@/components/dashboard/APIAccess'
 import { Settings } from '@/components/dashboard/Settings'
@@ -19,6 +20,8 @@ import { PolicyProfiles } from '@/components/dashboard/PolicyProfiles'
 import { Integrations } from '@/components/dashboard/Integrations'
 import { GithubMonitoring } from '@/components/dashboard/GithubMonitoring'
 import { AgentGuard } from '@/components/dashboard/AgentGuard'
+import { StopAllButton, StopBanner } from '@/components/dashboard/StopAll'
+import { useStop } from '@/lib/stop'
 import { InjectionTests } from '@/components/dashboard/InjectionTests'
 import { AgentProfiles } from '@/components/dashboard/AgentProfiles'
 import { Workspace } from '@/components/dashboard/Workspace'
@@ -39,6 +42,7 @@ const pageCopy: Record<DashboardTab, { title: string; subtitle: string; docsHref
   overview: { title: 'Home', subtitle: 'Where you are, and what to do next.' },
   agents: { title: 'Agents', subtitle: 'Monitor the security posture of every AI agent you’ve verified.' },
   scan: { title: 'Scan agent', subtitle: 'Create a private security report from agent code or configuration.' },
+  ship: { title: 'Safe to ship?', subtitle: 'Check what your AI built for leaked keys and other risks before you deploy.', docsHref: '/docs#cli' },
   reports: { title: 'Security reports', subtitle: 'Review findings, fixes, and report visibility.' },
   checks: { title: 'Check library', subtitle: 'The real, auditable catalog of checks Agent Verify runs on every scan.', docsHref: '/docs#catalog' },
   policies: { title: 'Policies', subtitle: 'Define the security requirements agents must meet.', docsHref: '/docs' },
@@ -65,6 +69,7 @@ export default function DashboardPage() {
   const [billingSuccess, setBillingSuccess] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
   const billing = useBillingStatusState(user)
+  const stop = useStop(user, 5000)
 
   const handleNewReports = useCallback((count: number) => {
     setReportBadge(current => current + count)
@@ -238,11 +243,15 @@ export default function DashboardPage() {
             )}
           </div>
 
+          <div className="mx-auto max-w-5xl"><StopBanner stop={stop} /></div>
           {menuItemFor(tab) === 'scan' && (
             <SubTabs label="Scan an agent" items={SCAN_GROUP.map(i => ({ id: i.id, label: i.label, badge: i.id === 'reports' ? reportBadge : undefined }))} active={tab} onChange={id => changeTab(id)} />
           )}
           {tab === 'guard' && (
-            <div className="mx-auto max-w-5xl"><SubTabs label="Agent Guard" items={GUARD_VIEWS} active={guardView} onChange={v => changeTab('guard', v)} /></div>
+            <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+              <SubTabs label="Agent Guard" items={GUARD_VIEWS} active={guardView} onChange={v => changeTab('guard', v)} />
+              <StopAllButton stop={stop} className="inline-flex py-1.5" />
+            </div>
           )}
 
           <div key={`content-${tab}-${tab === 'guard' ? guardView : ''}`} className="av-animate-rise">
@@ -257,6 +266,7 @@ export default function DashboardPage() {
             {tab === 'scan' && (
               <ScannerPanel user={user} onScanComplete={handleScanComplete} />
             )}
+            {tab === 'ship' && <SafeToShip user={user} />}
             {tab === 'reports' && (
               <ReportList
                 key={refreshKey}

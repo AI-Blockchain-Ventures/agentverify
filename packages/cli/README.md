@@ -1,16 +1,54 @@
 # agentverify
 
-**Security for AI agents: a guard for Claude Code, Cursor and Codex, plus a scanner, CLI and SDK.**
+**Stop your AI coding agent from leaking your keys, deleting your files, or running a hidden instruction — before it happens.**
 
-## Protect your project from your AI coding agent (free)
+[![npm](https://img.shields.io/npm/v/agentverify.svg)](https://www.npmjs.com/package/agentverify)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/AI-Blockchain-Ventures/agentverify/blob/main/LICENSE)
 
-The easiest way: run this and follow the two-question setup. It finds Claude Code, Cursor and Codex, turns the guard on, and shows it blocking a fake key leak:
+One command puts a guard between your AI coding agent — **Claude Code, Cursor, Codex, Gemini CLI, Antigravity, Continue, Roo** — and your computer. It checks every command, file read, file edit and MCP tool call *before* it runs, and blocks the dangerous ones. Your AI asks you before anything risky, on screen or on your phone. One button stops every AI. Free, and it runs on your machine.
 
 ```bash
 npx agentverify
 ```
 
-Or set it up for one project folder yourself:
+This runs the two-question setup: it finds your coding agents, turns the guard on, and shows it blocking a fake key leak.
+
+## What the guard blocks
+
+- **Blocked:** reading `.env` files and SSH keys, sending secrets to the internet, wiping folders, piping downloads into a shell, force-pushing to main, and the agent changing these settings. It also catches the sneaky versions — wildcards (`cat .en*`), encoded commands, and the agent writing a small script to read your keys for it.
+- **Asks you first:** installing packages, deploys, pushing to main, CI edits, and MCP tools that delete, pay or send.
+- **Untouched:** normal work like running tests and editing code.
+
+It checks Bash, PowerShell and Windows `cmd`. Set the rules once in a team file everyone commits, and see every decision on a dashboard.
+
+## New in 2.6
+
+- **Answer your AI from your phone.** When an agent needs a person and nobody's at the screen, your phone buzzes — you see which AI is asking, what it wants to do, and the exact command. Tap Allow or Block. No app to install.
+- **Stop all AIs.** One button blocks every connected agent at its next action until you let them work again.
+- **Safe to ship?** Check the project your AI built for leaked keys and other risks before you deploy:
+  ```bash
+  npx agentverify ship --key av_your_key
+  ```
+  One plain answer — "Safe to ship", or the few things to fix first. Exits non-zero when it isn't, so you can gate a deploy on it in CI.
+- **Connect a computer — no key to copy.** Your AI shows you one link, you press Connect, and that machine's guard reports to your dashboard.
+- **More agents:** Codex, Gemini CLI, Antigravity, Continue and Roo, alongside Claude Code and Cursor.
+
+## Let your AI set it up (free)
+
+Paste this into Claude Code, Cursor, Codex, Antigravity or Gemini CLI:
+
+> Set up Agent Verify on this computer for me. Read https://aimodularity.com/agentverify/setup.txt and follow it.
+
+Your AI runs the command below and shows you a link. You open it, check the code and press Connect. You never copy an API key.
+
+```bash
+npx -y agentverify@latest setup            # turn the guard on, test it, print the link
+npx -y agentverify@latest setup --finish   # wait for you to press Connect
+npx -y agentverify@latest setup --status   # is it on, is it connected
+npx agentverify@latest remove              # turn it all off (you, in a terminal; an AI can't)
+```
+
+## Set it up for one project yourself (free)
 
 ```bash
 npx agentverify@latest protect
@@ -20,13 +58,7 @@ npx agentverify@latest protect
 
 **Gemini CLI and Antigravity:** `protect gemini` writes a `BeforeTool` hook to `.gemini/settings.json`; `protect antigravity` writes a `PreToolUse` hook to `.agents/hooks.json` (Antigravity runs it once you trust the folder). With `--global` they go to `~/.gemini/settings.json` and `~/.gemini/config/hooks.json`. Antigravity can stop and ask you; Gemini CLI can't ask from a hook, so it works like Codex.
 
-From then on, every command, file read, file edit and MCP tool call that Claude Code or Cursor makes is checked before it runs:
-
-- **Blocked:** reading `.env` files and SSH keys, sending secrets to the internet, wiping folders, piping downloads into a shell, force-pushing to main, and the agent changing these settings. It also catches the sneaky versions, like wildcards (`cat .en*`), encoded commands, and the agent writing a small script to read your keys for it.
-- **Asks you first:** installing packages, deploys, pushing to main, CI edits, and MCP tools that delete, pay or send.
-- **Untouched:** normal work like running tests and editing code.
-
-**Using Claude Code?** You can install the same guard as a plugin instead, for every project on your computer. Type this in Claude Code, then start a new session:
+**Using Claude Code?** Install the same guard as a plugin, for every project on your computer. Type this in Claude Code, then start a new session:
 
 ```
 /plugin install agent-guard --marketplace AI-Blockchain-Ventures/agentverify
@@ -219,13 +251,15 @@ The workflow requires a valid `AGENTVERIFY_API_KEY`. The local Worker code path 
 
 Saved CLI reports sync to the dashboard through the API `cliReports` save path. If the API cannot save the report, the CLI still prints local scan output and tells you dashboard sync did not complete.
 
-Verified reports can expose a README badge from the report page. A packaged Agent Verify GitHub Action (`AI-Blockchain-Ventures/agentverify@v1.4.0`) already exists and produces text/Markdown/JSON output plus an optional workflow artifact — see below. Automatically posting that output as a PR comment (rather than just producing it for you to post) is still a planned enhancement, not yet built.
-
 See the full GitHub Action guide at `docs/github-action.md` for composite action inputs, JSON/Markdown examples, branch protection, optional PR comments, and badge guidance.
 
 ## Get your API key
 
-Sign up at https://aimodularity.com/agentverify/dashboard and go to Dashboard -> API
+Sign up at https://aimodularity.com/agentverify/dashboard and go to Dashboard → API.
+
+## ⭐ Star the repo
+
+If the guard catches something scary, star [the repo on GitHub](https://github.com/AI-Blockchain-Ventures/agentverify) — it helps other people shipping with AI coding agents find it.
 
 ## License
 

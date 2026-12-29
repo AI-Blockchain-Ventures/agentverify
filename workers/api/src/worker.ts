@@ -22,7 +22,10 @@ import { loadAlertSettings, saveAlertSettings } from './alerts'
 import { claimReferral, type GrowthEnv, getDigest, inDigestWindow, POPULAR_MCP_FOR_EMAIL, qualifyReferral, referralSummary, sendDigestBatch, setDigest, unsubscribe } from './growth'
 import { activityScope, listGuardEvents, storeGuardEvents } from './guardEvents'
 import { getGuardPolicy, putGuardPolicy } from './guardPolicy'
-import { createApproval, decideApproval, getApproval, listApprovals } from './guardApprovals'
+import { answerConnect, pickupConnect, readConnect, startConnect } from './connect'
+import { setStop, stopForGuard, stopForPerson } from './guardStop'
+import { blockFromNotification, createApproval, createTestApproval, decideApproval, getApproval, listApprovals } from './guardApprovals'
+import { addDevice, listDevices, removeDevice } from './push'
 import { agentBadge, deleteAgentProfile, listAgentProfiles, publicAgentProfile, saveAgentProfile, type ReportLoader } from './agentProfiles'
 import { handleBait, newBaitSession, pruneBaitHits } from './bait'
 import { cliCheck, createTarget, deleteTarget, listRedteam, processRedteamTick, saveCliRun, setSchedule, startRun, verifyTarget } from './redteam'
@@ -655,6 +658,42 @@ async function routeRequest(request: Request, env: WorkerEnv, ctx?: ExecutionCon
       if (request.method === 'DELETE') { const r = await deleteAgentProfile(env.BILLING_DB, principal.uid, url.searchParams.get('slug') ?? ''); return json(r.body, r.status) }
       return json({ error: 'Not found' }, 404)
     }
+    if (url.pathname === '/v1/push' || url.pathname === '/v1/push/test') {
+      // Phone notifications: signed-in people only, never an API key (the agent can read its own key).
+      const principal = await authenticateRequest(request, env)
+      if (!principal || principal.type === 'SYSTEM') return unauthorized()
+      if (principal.type !== 'USER') return json({ error: 'Sign in to add a phone.' }, 403)
+      if (!env.BILLING_DB) return json({ error: 'Not available' }, 503)
+      if (url.pathname === '/v1/push/test') {
+        if (request.method !== 'POST') return json({ error: 'Not found' }, 404)
+        if (isRateLimited(`push-test:${principal.uid}`, 5, 60 * 1000)) return json({ error: 'Too many tests. Wait a minute.' }, 429)
+        const res = await createTestApproval(env, principal.uid, { api: url.origin, notify: p => { if (ctx) ctx.waitUntil(p); else void p } })
+        return json(res.body, res.status)
+      }
+      if (request.method === 'GET') { const r = await listDevices(env, principal.uid); return json(r.body, r.status) }
+      if (isRateLimited(`push:${principal.uid}`, 30, 60 * 1000)) return json({ error: 'Too many requests' }, 429)
+      if (request.method === 'POST') {
+        const raw = await readBoundedBody(request)
+        if (!raw.ok) return json({ error: 'Request body too large' }, 413)
+        let body: unknown
+        try { body = JSON.parse(decodeBody(raw.bytes)) } catch { return json({ error: 'Invalid JSON body' }, 400) }
+        const r = await addDevice(env, principal.uid, body)
+        return json(r.body, r.status)
+      }
+      if (request.method === 'DELETE') { const r = await removeDevice(env, principal.uid, { id: url.searchParams.get('id'), endpoint: url.searchParams.get('endpoint') }); return json(r.body, r.status) }
+      return json({ error: 'Not found' }, 404)
+    }
+    const notificationBlock = url.pathname.match(/^\/v1\/guard\/approvals\/(apr_[0-9a-f]{32})\/block$/)
+    if (notificationBlock && request.method === 'POST') {
+      // No sign-in here: the one-time code inside the encrypted notification proves which phone it is. It can only block.
+      if (isRateLimited(`push-block:${request.headers.get('CF-Connecting-IP') ?? 'local'}`, 30, 60 * 1000)) return json({ error: 'Too many requests' }, 429)
+      const raw = await readBoundedBody(request)
+      if (!raw.ok) return json({ error: 'Request body too large' }, 413)
+      let body: unknown
+      try { body = JSON.parse(decodeBody(raw.bytes)) } catch { return json({ error: 'Invalid JSON body' }, 400) }
+      const res = await blockFromNotification(env, notificationBlock[1], body)
+      return json(res.body, res.status)
+    }
     if (url.pathname === '/v1/guard/approvals' || url.pathname.startsWith('/v1/guard/approvals/')) {
       // The guard (API key) asks and checks; only a signed-in person sees the list and decides.
       const principal = await authenticateRequest(request, env)
@@ -670,7 +709,7 @@ async function routeRequest(request: Request, env: WorkerEnv, ctx?: ExecutionCon
         if (isRateLimited(`guard-approval:${principal.uid}`, 30, 60 * 1000)) return json({ error: 'Too many requests' }, 429)
         const b = await readJson()
         if (!b.ok) return b.res
-        const res = await createApproval(env, principal.uid, b.body, { notify: p => { if (ctx) ctx.waitUntil(p); else void p } })
+        const res = await createApproval(env, principal.uid, b.body, { api: url.origin, notify: p => { if (ctx) ctx.waitUntil(p); else void p } })
         return json(res.body, res.status)
       }
       if (rest.length === 0 && request.method === 'GET') {
@@ -689,6 +728,52 @@ async function routeRequest(request: Request, env: WorkerEnv, ctx?: ExecutionCon
         const b = await readJson()
         if (!b.ok) return b.res
         const res = await decideApproval(env, principal.uid, rest[0], b.body)
+        return json(res.body, res.status)
+      }
+      return json({ error: 'Not found' }, 404)
+    }
+    if (url.pathname === '/v1/connect' || url.pathname.startsWith('/v1/connect/')) {
+      const part = decodeURIComponent(url.pathname.slice('/v1/connect/'.length))
+      let body: unknown = null
+      if (request.method === 'POST') {
+        const raw = await readBoundedBody(request)
+        if (!raw.ok) return json({ error: 'Request body too large' }, 413)
+        try { body = JSON.parse(decodeBody(raw.bytes)) } catch { return json({ error: 'Invalid JSON body' }, 400) }
+      } else if (request.method !== 'GET') return json({ error: 'Not found' }, 404)
+      // A computer has no account yet: it starts a request and picks up the answer with the request's own secret.
+      if (request.method === 'POST' && !part) {
+        if (isRateLimited(`connect:${clientIp(request)}`, 10, 60 * 1000)) return json({ error: 'Too many requests. Wait a minute.' }, 429)
+        const r = await startConnect(env, body)
+        return json(r.body, r.status)
+      }
+      if (request.method === 'POST' && part === 'pickup') {
+        if (isRateLimited(`connect-pickup:${clientIp(request)}`, 120, 60 * 1000)) return json({ error: 'Too many requests. Wait a minute.' }, 429)
+        const r = await pickupConnect(env, body)
+        return json(r.body, r.status)
+      }
+      const principal = await authenticateRequest(request, env)
+      if (!principal || principal.type === 'SYSTEM') return unauthorized()
+      if (principal.type !== 'USER') return json({ error: 'Only a signed-in person can connect a computer.' }, 403)
+      if (isRateLimited(`connect-answer:${principal.uid}`, 30, 60 * 1000)) return json({ error: 'Too many tries. Wait a minute.' }, 429)
+      const r = request.method === 'GET' ? await readConnect(env, part) : await answerConnect(env, part, body)
+      return json(r.body, r.status)
+    }
+    if (url.pathname === '/v1/guard/stop') {
+      // GET: the guard (API key) checks before every action. POST: only a signed-in person stops or resumes.
+      const principal = await authenticateRequest(request, env)
+      if (!principal || principal.type === 'SYSTEM') return unauthorized()
+      if (!env.BILLING_DB) return json({ error: 'Not available' }, 503)
+      if (request.method === 'GET') {
+        const res = principal.type === 'USER' ? await stopForPerson(env, principal.uid) : await stopForGuard(env, principal.uid, url.searchParams.get('ai'))
+        return json(res.body, res.status)
+      }
+      if (request.method === 'POST') {
+        if (principal.type !== 'USER') return json({ error: 'Only a signed-in person can stop or resume your AIs.' }, 403)
+        const raw = await readBoundedBody(request)
+        if (!raw.ok) return json({ error: 'Request body too large' }, 413)
+        let body: unknown
+        try { body = JSON.parse(decodeBody(raw.bytes)) } catch { return json({ error: 'Invalid JSON body' }, 400) }
+        const res = await setStop(env, principal.uid, body)
         return json(res.body, res.status)
       }
       return json({ error: 'Not found' }, 404)

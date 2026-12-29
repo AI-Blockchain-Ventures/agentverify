@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
   "name": "io.github.AI-Blockchain-Ventures/agentverify",
   "title": "Agent Verify",
-  "description": "Security checks for AI agents and MCP configs: 124 tested checks, from your AI coding assistant.",
+  "description": "Make Claude Code, Cursor and Codex ask you before risky actions. Scan agents and MCP servers.",
   "websiteUrl": "https://aimodularity.com/agentverify/",
   "repository": {
     "url": "https://github.com/AI-Blockchain-Ventures/agentverify",
     "source": "github"
   },
-  "version": "2.0.0",
+  "version": "2.6.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "agentverify",
-      "version": "2.0.0",
+      "version": "2.6.0",
       "transport": {
         "type": "stdio"
       },
@@ -26,8 +26,8 @@
       "environmentVariables": [
         {
           "name": "AGENTVERIFY_API_KEY",
-          "description": "Your Agent Verify API key (dashboard \u2192 API / CLI). Free accounts work.",
-          "isRequired": true,
+          "description": "Optional. Scans use the key saved by 'npx agentverify setup', or set one here.",
+          "isRequired": false,
           "isSecret": true
         }
       ]

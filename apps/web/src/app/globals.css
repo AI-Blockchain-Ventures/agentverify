@@ -206,3 +206,6 @@
 main .grid > * {
   min-width: 0;
 }
+
+/* Launch bundle: brand tokens used by migrated feature screens (phone approvals, connect, stop-all). Maps to the 2.5 button purple. */
+:root { --primary: #7C3AED; --primary-hover: #6D28D9; --on-primary: #FFFFFF; --tint: rgba(124, 58, 237, 0.10); }

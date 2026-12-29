@@ -480,10 +480,16 @@ const parseStripeSignature = (header: string): { timestamp: string; signatures: 
 
 const toHex = (buffer: ArrayBuffer): string => [...new Uint8Array(buffer)].map(byte => byte.toString(16).padStart(2, '0')).join('')
 
-export async function verifyStripeSignature(rawBody: string, signatureHeader: string | null, secret?: string): Promise<boolean> {
+/** Stripe's standard replay window: a signature whose timestamp is older (or further in the future) than this is rejected even when the HMAC matches, so a captured webhook can't be replayed later. Replaying the same event is already blocked by the stripeWebhookEvents reservation; this closes the window before that, too. */
+export const STRIPE_SIGNATURE_TOLERANCE_SECONDS = 5 * 60
+
+export async function verifyStripeSignature(rawBody: string, signatureHeader: string | null, secret?: string, nowMs: number = Date.now(), toleranceSeconds: number = STRIPE_SIGNATURE_TOLERANCE_SECONDS): Promise<boolean> {
   if (!signatureHeader || !secret) return false
   const { timestamp, signatures } = parseStripeSignature(signatureHeader)
   if (!timestamp || signatures.length === 0) return false
+  // Reject a stale (or absurdly future) timestamp before checking the HMAC — the signed string is `${timestamp}.${rawBody}`, so the timestamp itself is covered by the signature and can't be altered without invalidating it.
+  const ts = Number(timestamp)
+  if (!Number.isFinite(ts) || Math.abs(Math.floor(nowMs / 1000) - ts) > toleranceSeconds) return false
   const key = await crypto.subtle.importKey('raw', textEncoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const digest = toHex(await crypto.subtle.sign('HMAC', key, textEncoder.encode(`${timestamp}.${rawBody}`)))
   return signatures.includes(digest)

@@ -24,6 +24,8 @@ export function LayoutChrome({ children }: { children: React.ReactNode }) {
     pathname === '/admin' || pathname.startsWith('/admin/') ||
     pathname === '/signup' || pathname.startsWith('/signup/') ||
     pathname === '/login' || pathname.startsWith('/login/') ||
+    pathname === '/allow' || pathname.startsWith('/allow/') ||
+    pathname === '/connect' || pathname.startsWith('/connect/') ||
     (isReport && (loading || !!user))
   const openAuth = useAuthNav()
   // Report crashes on any page to the admin (see lib/errorReporter.ts).

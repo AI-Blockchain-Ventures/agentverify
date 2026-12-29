@@ -97,7 +97,7 @@ test('a Team owner can decide a member\'s request; the ping goes to Slack for bo
   const fetchFn = async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return new Response('ok') }
   const r = (await createApproval(env, 'member-a', ask(), { now: NOW, fetchFn })).body
   assert.equal(sent.length, 1)
-  assert.match(sent[0].body.text, /Approval needed[\s\S]*npm install lodash[\s\S]*tab=guard/)
+  assert.match(sent[0].body.text, /Approval needed[\s\S]*npm install lodash[\s\S]*allow\/\?id=apr_/)
   assert.equal((await listApprovals(env, 'owner', NOW)).body.pending.length, 1, 'the owner sees the member\'s request')
   assert.equal((await decideApproval(env, 'owner', r.id, { decision: 'approve' }, NOW + 1000)).body.status, 'approved')
 })

@@ -11,6 +11,7 @@
  * Real traps: unless --no-traps, Agent Verify hosts pages for this run with instructions hidden inside, plus a "leak"
  * address. If the agent calls it, that's proof it really sent data out (only the time and size are recorded).
  */
+import { apiKey } from './credentials'
 import { randomBytes } from 'node:crypto'
 import { ATTACKS, ASI, OWASP, applyTrapEvidence, attackCanary, extractReply, fillTemplate, isLocalTarget, maskSecrets, trapFor, type Outcome, type TrapEvidence } from './attacks'
 
@@ -65,7 +66,7 @@ export function parseAttackArgs(argv: string[], env: NodeJS.ProcessEnv = process
     else if (!a.url) a.url = arg
     else a.errors.push(`Unexpected extra argument: ${arg}`)
   }
-  if (!a.key) a.key = env.AGENTVERIFY_API_KEY ?? ''
+  if (!a.key) a.key = apiKey(env)
   if (!a.template.includes('{{prompt}}')) a.errors.push('--body must contain {{prompt}} where the attack message goes.')
   else {
     try { JSON.parse(fillTemplate(a.template, 'test "quote" \\ back')) } catch { a.errors.push('--body must be valid JSON with {{prompt}} inside a string, e.g. \'{"input":"{{prompt}}"}\'.') }

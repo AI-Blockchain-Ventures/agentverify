@@ -9,13 +9,24 @@ const newChecks = checkLibrary.checks.filter(c => c.addedIn === '2.0.0').length
 
 export const metadata: Metadata = pageMetadata(
   '/whats-new',
-  "What's new in Agent Verify 2.5",
-  `Agent Verify 2.5: Agent Guard as a Claude Code plugin, attack tests for your own chat and coding agents with real trap pages, plus 2.1's guard for Claude Code and Cursor, company rules, approvals from your phone, 18 OWASP-mapped injection tests and verified agent profiles. Plus everything from 2.0: ${checkLibrary.total} checks, PR checks for GitHub, GitLab and Bitbucket, VS Code and MCP, and Agent Guard.`,
+  "What's new in Agent Verify 2.6",
+  `Agent Verify 2.6: answer your AI from your phone, stop every AI with one button, connect a computer with no key to copy, a "Safe to ship?" check for the project your AI built, more coding agents and stronger secret-leak protection. Plus everything from 2.2–2.5: the Claude Code plugin, attack tests with real trap pages, the guard for Claude Code and Cursor, company rules, 18 OWASP-mapped injection tests and verified agent profiles — and ${checkLibrary.total} checks from 2.0.`,
 )
 
 type Item = { title: string; text: string; href: string; cta: string; badge?: string }
 
 const GROUPS: Array<{ title: string; intro: string; items: Item[] }> = [
+  {
+    title: 'New in 2.6',
+    intro: 'Approve risky moves from anywhere, stop everything in one tap, and check what your AI built before you ship it.',
+    items: [
+      { title: 'Answer your AI from your phone', text: 'When an AI coding agent needs a person and nobody is at the computer, it pauses and your phone buzzes. You see which AI is asking, what it wants to do and the exact command — tap Allow or Block. No app store download; it uses your phone’s browser.', href: '/approve-ai-from-phone', cta: 'See how it works', badge: '2.6' },
+      { title: 'Stop all AIs with one button', text: 'One tap blocks every connected AI at its next action until you let them work again. For the moment you realise something is going wrong and want everything to stop now.', href: '/docs#coding-agents', cta: 'How it works', badge: '2.6' },
+      { title: 'Connect a computer — no key to copy', text: 'Tell your AI to set it up; it shows you one link, you press Connect, and that computer’s guard reports to your dashboard. No API key to copy or paste.', href: '/docs#cli', cta: 'Set it up', badge: '2.6' },
+      { title: 'Safe to ship?', text: 'npx agentverify ship checks the project your AI built for leaked keys and other risks and gives one plain answer — Safe to ship, or the few things to fix first. It exits non-zero when it isn’t, so you can gate a deploy on it. Also on the dashboard under Scan.', href: '/docs#cli', cta: 'Check your project', badge: '2.6' },
+      { title: 'More coding agents, stronger secret protection', text: 'Agent Guard now also sets up and protects Codex, Gemini CLI, Antigravity, Continue and Roo, and blocks more ways an agent can read your .env or send a key out.', href: '/docs#coding-agents', cta: 'See the list', badge: '2.6' },
+    ],
+  },
   {
     title: 'New in 2.2 to 2.5',
     intro: 'Install the guard in one step, and try to break your own agents before attackers do.',

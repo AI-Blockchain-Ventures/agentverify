@@ -3,16 +3,19 @@
 import { readFileSync, readdirSync, statSync, appendFileSync, writeFileSync } from 'fs'
 import { join, relative, extname } from 'path'
 import { scan } from './sdk'
+import { shipReport, type ShipFile } from './ship'
 import type { ScanResult } from './types'
 import { runMcpServer } from './mcp'
 import { runHook, runLog, runProtect } from './codingGuardCli'
 import { runAttack } from './attackCli'
 import { runAttackCoding } from './codingTrapCli'
 import { runStart, terminalAsk } from './startCli'
+import { runRemove, runSetup } from './setupCli'
+import { apiKey } from './credentials'
 import { runMcpCheck } from './mcpCheck'
 import { PackageError, SUPPORTED_ASSESSMENT_SCHEMA, SUPPORTED_PROFILES, buildPackage, displayPath, formatAssessment, postProfile, safeText, serializeRequest } from './profile'
 
-const VERSION = '2.5.0'
+const VERSION = '2.6.0'
 const API_URL = process.env.AGENTVERIFY_API_URL ?? 'https://agentverify-api.agentverify.workers.dev/v1/scan'
 const A2SPA_DOCS_URL = 'https://aimodularity.com/A2SPA/docs'
 
@@ -127,7 +130,7 @@ function parseArgs(argv: string[]): {
   }
 
   // Also check environment variable for API key
-  if (!result.key) result.key = process.env.AGENTVERIFY_API_KEY ?? ''
+  if (!result.key) result.key = apiKey()
 
   return result
 }
@@ -139,6 +142,8 @@ ${c.gray}Execution trust analysis for AI agents${c.reset}
 
 ${c.bold}Usage:${c.reset}
   agentverify                 set up Agent Guard and test it (start here)
+  agentverify setup [--finish|--status|--here]
+  agentverify remove
   agentverify scan [dir] --key <api-key>
   agentverify scan --file <file> --key <api-key>
   agentverify mcp
@@ -151,6 +156,12 @@ ${c.bold}Usage:${c.reset}
 ${c.bold}Commands:${c.reset}
   start         The setup guide (also what plain "agentverify" runs): turns the guard on
                 for Claude Code, Cursor and Codex and shows it blocking a key leak. --yes, --here, --test
+  setup         The same with no typing, for when your AI does it for you: turns the guard on and
+                prints a link you open to connect your account. No API key to copy
+  remove        Turn everything off (you, in a terminal; an AI can't run it)
+  ship          Safe to ship? Checks the project your AI built and gives one plain
+                go/no-go: "Safe to ship" or the few things to fix first. Exits 0 when
+                safe, 1 when not — so you can gate a deploy on it
   scan          Scan agent files in a directory or a single file
   mcp           Run as an MCP server so Claude Code, Cursor, VS Code and other AI
                 tools can scan agents while you code (reads AGENTVERIFY_API_KEY)
@@ -172,7 +183,7 @@ ${c.bold}Commands:${c.reset}
   hook          Used by protect: the check your coding agent calls before each action
 
 ${c.bold}Options:${c.reset}
-  --key, -k     API key (or set AGENTVERIFY_API_KEY env var)
+  --key, -k     API key (or AGENTVERIFY_API_KEY, or the key saved by setup)
   --file, -f    Scan a single file instead of a directory
   --json        Output results as JSON
   --markdown    Output a Markdown summary
@@ -496,6 +507,74 @@ async function runScan(args: ReturnType<typeof parseArgs>) {
   }
 }
 
+// ── "Safe to ship?" path (`ship`). Scans the project the way `scan` does, then gives one plain go/no-go. ──
+
+async function runShip(args: ReturnType<typeof parseArgs>) {
+  if (!args.key) {
+    console.error(`\n${c.red}Error:${c.reset} API key required\n`)
+    console.error(`  Set with --key av_your_key or AGENTVERIFY_API_KEY env var.`)
+    console.error(`  Get your key at https://aimodularity.com/agentverify/dashboard/`)
+    console.error(`  Example: AGENTVERIFY_API_KEY=av_your_key agentverify ship\n`)
+    process.exit(EXIT_EXECUTION_ERROR)
+  }
+
+  const dir = args.dir
+  write(`\n${c.bold}Agent Verify${c.reset} ${c.gray}v${VERSION}${c.reset}`)
+  write(`${c.gray}Checking ${dir} before you ship...${c.reset}\n`)
+
+  const files = collectFiles(dir)
+  if (files.length === 0) {
+    write(`${c.green}✓ Safe to ship${c.reset} — nothing to check in ${dir}.\n`)
+    process.exit(EXIT_OK)
+  }
+
+  const scanned: ShipFile[] = []
+  let failed = 0
+  const CONCURRENCY = 3
+  for (let i = 0; i < files.length; i += CONCURRENCY) {
+    const batch = files.slice(i, i + CONCURRENCY)
+    const batchResults = await Promise.allSettled(
+      batch.map(async (filePath) => {
+        const fileStat = statSync(filePath)
+        if (fileStat.size > MAX_SCAN_FILE_BYTES) throw new Error('file over scan size limit')
+        const content = readFileSync(filePath, 'utf-8')
+        const relPath = relative(dir === '.' ? process.cwd() : dir, filePath)
+        const result = await scan({ content, fileName: relPath }, { apiKey: args.key, apiUrl: API_URL })
+        return { file: relPath, result }
+      })
+    )
+    for (const outcome of batchResults) {
+      if (outcome.status === 'fulfilled') scanned.push(outcome.value)
+      else failed++
+    }
+  }
+
+  // If nothing could be scanned at all, that's a run failure, not a clean bill of health.
+  if (scanned.length === 0) {
+    console.error(`\n${c.red}Could not run the check${c.reset} — ${failed} file(s) failed to scan (bad key, network, or size). Try: agentverify scan ${dir}\n`)
+    process.exit(EXIT_EXECUTION_ERROR)
+  }
+
+  const report = shipReport(scanned)
+
+  if (report.safe) {
+    write(`${c.green}✓ Safe to ship${c.reset} — checked ${report.filesScanned} file${report.filesScanned === 1 ? '' : 's'}, nothing serious found.`)
+    if (report.warnings.length > 0) {
+      write(`${c.gray}  ${report.warnings.length} minor note${report.warnings.length === 1 ? '' : 's'} — see 'agentverify scan ${dir}' for detail.${c.reset}`)
+    }
+    write('')
+    process.exit(EXIT_OK)
+  }
+
+  write(`${c.red}✗ Not yet${c.reset} — ${report.blockers.length} thing${report.blockers.length === 1 ? '' : 's'} to fix before you ship:\n`)
+  for (const b of report.blockers.slice(0, 20)) {
+    write(`  ${c.red}•${c.reset} ${b.file}: ${b.title} ${c.gray}(${b.severity})${c.reset}`)
+  }
+  if (report.blockers.length > 20) write(`  ${c.gray}…and ${report.blockers.length - 20} more.${c.reset}`)
+  write(`\n${c.gray}Full detail: agentverify scan ${dir} --key $AGENTVERIFY_API_KEY${c.reset}\n`)
+  process.exit(EXIT_NOT_VERIFIED)
+}
+
 // ── Profile assessment path (`--profile`). Entirely separate from runScan(): when --profile is absent none of this runs. ──
 
 const PROFILE_TIMEOUT_MS = 60_000
@@ -598,6 +677,8 @@ async function main() {
   const first = process.argv[2]
   if (first === 'hook') process.exit(await runHook(process.argv[3], { plugin: process.argv.includes('--plugin') }))
   if (first === 'protect') process.exit(await runProtect(process.argv.slice(3), VERSION, write))
+  if (first === 'setup') process.exit(await runSetup(process.argv.slice(3), write, { version: VERSION }))
+  if (first === 'remove') process.exit(await runRemove(write, { version: VERSION, ask: process.stdin.isTTY && process.stdout.isTTY ? terminalAsk : null }))
   if (first === 'log') process.exit(runLog(process.argv.slice(3), write))
   if (first === 'attack') process.exit(await runAttack(process.argv.slice(3), write, { version: VERSION }))
   if (first === 'check-mcp') process.exit(runMcpCheck(process.argv.slice(3), write))
@@ -614,6 +695,7 @@ async function main() {
   }
 
   if (args.help || !args.command) {
+    if (!args.help) write('To set up Agent Verify without typing (for example if you are an AI doing it for someone):\n  npx -y agentverify@latest setup\n')
     printHelp()
     process.exit(EXIT_OK)
   }
@@ -623,7 +705,9 @@ async function main() {
     return
   }
 
-  if (args.command === 'scan') {
+  if (args.command === 'ship') {
+    await runShip(args)
+  } else if (args.command === 'scan') {
     if (args.profiles.length > 0) await runProfile(args)
     else await runScan(args)
   } else {

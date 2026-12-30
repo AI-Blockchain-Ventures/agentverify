@@ -3,6 +3,29 @@
 All notable user-facing changes to Agent Verify are documented here. The CLI/SDK package has its
 own more granular changelog at [packages/cli/CHANGELOG.md](./packages/cli/CHANGELOG.md).
 
+## [2.6.0] - 2026-12-29
+
+### Added
+
+- **Answer your AI from your phone.** When an AI coding agent needs a person and nobody is at the computer, it pauses
+  and your phone buzzes — you see which AI is asking, what it wants to do and the exact command, and tap Allow or Block.
+  It uses your phone's browser, with no app to install. Turn it on under Agent Guard → Company rules → "When nobody is watching".
+- **Stop all AIs.** One button blocks every connected AI at its next action until you let them work again.
+- **Connect a computer — no key to copy.** Tell your AI to set it up; it shows you one link, you press Connect, and that
+  computer's guard reports to your dashboard. There is no API key to copy or paste.
+- **Safe to ship?** `npx agentverify ship` checks the project your AI built for leaked keys and other risks and gives one
+  plain answer — "Safe to ship", or the few things to fix first. It exits non-zero when it isn't, so you can gate a deploy
+  on it in CI. Also on the dashboard under Scan → "Safe to ship?".
+- **More coding agents.** Agent Guard now also sets up and protects Codex, Gemini CLI, Antigravity, Continue and Roo,
+  alongside Claude Code and Cursor.
+- **Stronger secret-leak protection.** More ways an agent can read your `.env` or send a key out are blocked, and the
+  guard now protects its own saved key and settings from being read or changed by the agent.
+
+### Fixed
+
+- **Billing webhook security:** Stripe webhook events with a timestamp outside a short window are rejected, so a captured
+  event cannot be replayed.
+
 ## [2.1.2] - 2026-11-24
 
 ### Fixed

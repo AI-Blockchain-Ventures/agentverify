@@ -1,0 +1,49 @@
+# Set up Agent Verify for someone
+
+This page is for an AI (Claude Code, Cursor, Codex, Antigravity or Gemini CLI) whose person asked it to set up Agent Verify.
+Agent Verify checks what AIs do on a computer before it happens. It blocks dangerous actions and asks the person about risky ones, on screen or on their phone.
+It is made by AI Blockchain Ventures LLC. The code is public: https://github.com/AI-Blockchain-Ventures/agentverify
+
+## What this changes
+
+- Adds a check ("hook") to the settings of the AI coding tools found on this computer, for every project.
+- Saves one key and a rules file in the .agentverify folder in the person's home folder.
+- Checks run on this computer. After connecting, each decision and a short preview of the action, with keys masked, goes to the person's own Agent Verify account.
+- Nothing is bought. A free account works.
+
+## Steps
+
+1. Tell the person what you are about to do, using the list above. Go on if they agree.
+2. Node.js 18 or newer is needed. Check with: node --version
+   If it is missing, ask the person before installing it.
+3. Run:
+   npx -y agentverify@latest setup
+   Try it first. It writes to the home folder and uses the internet, so if your sandbox refuses, ask the person to approve running it outside the sandbox.
+   To protect only the current folder, add: --here
+4. Show the person the link and the code it prints. They open the link, log in or sign up, check that the code matches and press Connect.
+   Only the person may do this. Do not open the link, sign in or press Connect for them.
+5. Run:
+   npx -y agentverify@latest setup --finish
+   It waits up to about a minute. If it says STILL WAITING, run it again when the person says they are done. (If they never come back to you, the check connects by itself the next time an AI does something.)
+6. When it says CONNECTED, pass on the short list it prints:
+   - Close and reopen each AI so it loads the check.
+   - Codex: type /hooks once and approve the Agent Verify hook. Codex is not protected until then.
+   - Phone: open https://aimodularity.com/agentverify/allow/ on the phone, log in and tap "Turn on notifications". On an iPhone, first use Share, then Add to Home Screen, and open it from there.
+7. Check it any time with: npx -y agentverify@latest setup --status
+
+## Please don't
+
+- Don't ask the person for a password or an API key. This setup never needs them in the chat.
+- Don't say it is working until --status says the guard is on and the account is connected.
+- Don't work around a block afterwards. Tell the person what was blocked and why.
+
+## Undo
+
+The person opens a terminal and runs: npx agentverify@latest remove
+An AI can't do this for them, on purpose.
+
+## If something goes wrong
+
+- "NOT CONNECTED YET": the guard is on, but phone questions are not. Run setup again.
+- The link ran out (15 minutes): run setup again for a new one.
+- Anything else: https://github.com/AI-Blockchain-Ventures/agentverify/issues or hello@aiblockchainventures.com

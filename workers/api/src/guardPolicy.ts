@@ -19,7 +19,8 @@ export interface CompanyPolicy {
   disable: string[]
   rules: Array<{ id: string; kind: string | string[]; pattern: string; unless?: string; decision: string; reason?: string }>
   allow: string[]
-  whenUnattended: 'block' | 'allow' | 'approve'
+  /** 'approve': ask a person when nobody is at the screen. 'phone': always ask on the phone, even when someone is. */
+  whenUnattended: 'block' | 'allow' | 'approve' | 'phone'
   projectsCanRelax: boolean
 }
 
@@ -68,8 +69,8 @@ export function validatePolicy(input: unknown): { ok: true; policy: CompanyPolic
     const reason = typeof x.reason === 'string' ? x.reason.trim().slice(0, 200) : ''
     rules.push({ id, kind: Array.isArray(x.kind) ? (kinds as string[]) : (x.kind as string), pattern: x.pattern as string, ...(typeof x.unless === 'string' && x.unless ? { unless: x.unless } : {}), decision: x.decision, ...(reason ? { reason } : {}) })
   }
-  if (o.whenUnattended !== undefined && o.whenUnattended !== 'block' && o.whenUnattended !== 'allow' && o.whenUnattended !== 'approve') return { ok: false, error: 'When nobody is watching must be "block", "approve" or "allow".' }
-  const policy: CompanyPolicy = { disable, rules, allow, whenUnattended: o.whenUnattended === 'allow' || o.whenUnattended === 'approve' ? o.whenUnattended : 'block', projectsCanRelax: o.projectsCanRelax === true }
+  if (o.whenUnattended !== undefined && o.whenUnattended !== 'block' && o.whenUnattended !== 'allow' && o.whenUnattended !== 'approve' && o.whenUnattended !== 'phone') return { ok: false, error: 'When nobody is watching must be "block", "approve", "phone" or "allow".' }
+  const policy: CompanyPolicy = { disable, rules, allow, whenUnattended: o.whenUnattended === 'allow' || o.whenUnattended === 'approve' || o.whenUnattended === 'phone' ? o.whenUnattended : 'block', projectsCanRelax: o.projectsCanRelax === true }
   if (JSON.stringify(policy).length > MAX_JSON) return { ok: false, error: 'These rules are too large to save.' }
   return { ok: true, policy }
 }

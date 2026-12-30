@@ -73,13 +73,15 @@ export interface GuardOptions {
   approve?: (call: ToolCall) => boolean | Promise<boolean>
   /** Called for every decision (e.g. to log locally). */
   onEvent?: (event: GuardEvent) => void
-  /** Send decisions to your Agent Verify dashboard. */
+  /** Send decisions to your Agent Verify dashboard, and obey its "Stop all AIs" button. */
   apiKey?: string
   apiUrl?: string
   /** Inject for tests. */
   fetchFn?: typeof fetch
   now?: () => number
 }
+
+import { checkStop, STOP_REASON, type StopMemory } from './stopSwitch'
 
 export class GuardBlockedError extends Error {
   readonly tool: string
@@ -271,6 +273,15 @@ export function createGuard(options: GuardOptions): Guard {
     }
   }
 
+  let stop: StopMemory | null = null
+  const refuseIfStopped = async (name: string, preview: string, fresh = false) => {
+    if (!options.apiKey || !fetchFn) return
+    stop = await checkStop({ apiKey: options.apiKey, apiBase: apiUrl, ai: agent, last: fresh && stop ? { ...stop, at: 0 } : stop, fetchImpl: fetchFn })
+    if (!stop.stopped) return
+    record({ tool: name, decision: 'blocked', reason: STOP_REASON, argsPreview: preview })
+    throw new GuardBlockedError(name, STOP_REASON)
+  }
+
   const overLimit = (): string | null => {
     const t = now()
     while (recent.length && recent[0] <= t - 60_000) recent.shift()
@@ -284,6 +295,7 @@ export function createGuard(options: GuardOptions): Guard {
   const wrap = <T extends ToolFn>(name: string, fn: T): T => {
     const guarded = async (...args: unknown[]) => {
       const preview = previewArgs(args)
+      if (options.apiKey) await refuseIfStopped(name, preview)
       const limited = overLimit()
       if (limited) {
         record({ tool: name, decision: 'blocked', reason: limited, argsPreview: preview })
@@ -312,6 +324,7 @@ export function createGuard(options: GuardOptions): Guard {
           record({ tool: name, decision: 'blocked', reason, argsPreview: previewArgs(args) })
           throw new GuardBlockedError(name, reason)
         }
+        await refuseIfStopped(name, preview, true)
         decision = 'approved'
       }
       recent.push(now())

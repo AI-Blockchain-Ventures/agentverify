@@ -127,7 +127,7 @@ test('protect tells people where to see what was blocked', () => {
   const r = spawnSync(process.execPath, [cli, 'protect'], { cwd: dir, env: { ...process.env, HOME: home, USERPROFILE: home, AGENTVERIFY_API_KEY: '', AGENTVERIFY_HOOK_NPX: '1' }, encoding: 'utf8' })
   assert.equal(r.status, 0)
   assert.match(r.stdout, /See what was blocked:\s+npx agentverify@latest log\s+\(saved on this computer\)/)
-  assert.match(r.stdout, /Set AGENTVERIFY_API_KEY to also see every action in your Agent Guard dashboard/)
+  assert.match(r.stdout, /answer from your phone, run: npx agentverify@latest setup/)
 })
 
 test('help lists the log command', () => {

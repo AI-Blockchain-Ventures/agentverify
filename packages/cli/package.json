@@ -1,8 +1,8 @@
 {
   "name": "agentverify",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "mcpName": "io.github.AI-Blockchain-Ventures/agentverify",
-  "description": "Security for AI agents: a free guard for Claude Code and Cursor that blocks risky commands before they run, plus a scanner, CLI and SDK.",
+  "description": "Make Claude Code, Cursor, Codex and Antigravity ask you before risky actions, on screen or on your phone. Blocks secret leaks and deletions, stops every AI with one button. Free guard, scanner and SDK.",
   "bin": {
     "agentverify": "dist/cli.js"
   },
@@ -29,9 +29,9 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsup src/cli.ts src/sdk.ts src/guard.ts src/codingGuard.ts src/codingGuardCli.ts src/attacks.ts src/attackCli.ts src/codingTrapCli.ts src/startCli.ts src/mcpCheck.ts --format cjs,esm --dts --clean",
+    "build": "tsup src/cli.ts src/sdk.ts src/guard.ts src/codingGuard.ts src/codingGuardCli.ts src/attacks.ts src/attackCli.ts src/codingTrapCli.ts src/startCli.ts src/setupCli.ts src/mcpCheck.ts src/ship.ts --format cjs,esm --dts --clean",
     "dev": "tsup src/cli.ts src/sdk.ts src/guard.ts src/codingGuard.ts --format cjs,esm --dts --watch",
-    "test": "npm run build && node test/cli.test.mjs && node --test test/profile.test.mjs test/mcp.test.mjs test/guard.test.mjs test/codingGuard.test.mjs test/guardLog.test.mjs test/secretLiteral.test.mjs test/attack.test.mjs test/codingTrap.test.mjs test/plugin.test.mjs test/start.test.mjs test/codex.test.mjs test/mcpCheck.test.mjs test/geminiAntigravity.test.mjs",
+    "test": "npm run build && node test/cli.test.mjs && node --test test/profile.test.mjs test/mcp.test.mjs test/guard.test.mjs test/codingGuard.test.mjs test/guardLog.test.mjs test/secretLiteral.test.mjs test/attack.test.mjs test/codingTrap.test.mjs test/plugin.test.mjs test/start.test.mjs test/setup.test.mjs test/codex.test.mjs test/mcpCheck.test.mjs test/geminiAntigravity.test.mjs test/ship.test.mjs",
     "prepublishOnly": "npm run build"
   },
   "engines": {
@@ -39,6 +39,13 @@
   },
   "keywords": [
     "claude-code",
+    "codex",
+    "antigravity",
+    "human-in-the-loop",
+    "approval",
+    "permissions",
+    "push-notifications",
+    "kill-switch",
     "cursor",
     "ai-coding-agent",
     "coding-agent",

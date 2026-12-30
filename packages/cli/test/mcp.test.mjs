@@ -75,7 +75,7 @@ test('handshake: initialize, tools/list, ping, unknown method', async () => {
   assert.ok(init.result.capabilities.tools)
   s.notify('notifications/initialized')
   const list = await s.request('tools/list', {})
-  assert.deepEqual(list.result.tools.map(t => t.name), ['scan_path', 'scan_code', 'scan_mcp_config'])
+  assert.deepEqual(list.result.tools.map(t => t.name), ['scan_path', 'scan_code', 'scan_mcp_config', 'how_to_set_up_guard'])
   for (const t of list.result.tools) assert.equal(t.inputSchema.type, 'object')
   assert.deepEqual((await s.request('ping', {})).result, {})
   assert.equal((await s.request('does/not/exist', {})).error.code, -32601)
@@ -148,7 +148,16 @@ test('no API key: the tool explains how to get one instead of failing silently',
   const s = startServer({ AGENTVERIFY_API_KEY: '' })
   const res = await s.request('tools/call', { name: 'scan_code', arguments: { content: 'x' } })
   assert.equal(res.result.isError, true)
-  assert.match(res.result.content[0].text, /needs an API key/)
+  assert.match(res.result.content[0].text, /needs a free account/)
+  await s.stop()
+})
+
+test('the setup tool needs no key and only returns the steps', async () => {
+  const s = startServer({ AGENTVERIFY_API_KEY: '' })
+  const res = await s.request('tools/call', { name: 'how_to_set_up_guard', arguments: {} })
+  assert.ok(!res.result.isError)
+  assert.match(res.result.content[0].text, /agentverify@latest setup --finish/)
+  assert.match(res.result.content[0].text, /Only they may open it/)
   await s.stop()
 })
 

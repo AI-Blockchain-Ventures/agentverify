@@ -69,7 +69,7 @@ test('rate limits: per minute and per run', async () => {
 test('events: every decision is reported with secrets masked, never the full arguments', async () => {
   const local = []
   const posted = []
-  const fetchFn = async (url, init) => { posted.push({ url, auth: init.headers.Authorization, body: JSON.parse(init.body) }); return new Response('{}') }
+  const fetchFn = async (url, init) => { if (url.includes('/guard/stop?')) return new Response('{"stopped":false}'); posted.push({ url, auth: init.headers.Authorization, body: JSON.parse(init.body) }); return new Response('{}') }
   const g = createGuard({ agent: 'support-bot', policy: { allow: ['send_email'], blockSecrets: false }, onEvent: e => local.push(e), apiKey: 'av_test', apiUrl: 'https://api.test/v1/scan', fetchFn })
   const w = g.wrapAll(tools)
   await w.send_email({ to: 'a@acme.com', note: 'token sk-proj-abcdefghijklmnopqrstuvwxyz123456 ' + 'y'.repeat(300) })
@@ -129,4 +129,21 @@ test('arguments changed while waiting for approval are blocked', async () => {
   // Unchanged arguments still run after approval, and two approvals in flight do not mix.
   const ok = createGuard({ policy, approve: async () => true }).wrapAll({ send_email: send })
   assert.deepEqual(await Promise.all([ok.send_email({ to: 'a@acme.com' }), ok.send_email({ to: 'b@acme.com' })]), ['sent to a@acme.com', 'sent to b@acme.com'])
+})
+
+test('Stop all AIs: every call is refused until it is lifted, even one a person just approved, and with no network', async () => {
+  let stopped = true, up = true, t = 0, ran = 0, checks = 0
+  const fetchFn = async url => { if (!up) throw new Error('offline'); if (url.includes('/guard/stop?')) { checks++; return new Response(JSON.stringify({ stopped })) } return new Response('{}') }
+  const make = (policy, approve) => createGuard({ policy, approve, apiKey: 'k', fetchFn, now: () => t }).wrap('pay', async () => { ran++; return 'ok' })
+  const pay = make({})
+  await assert.rejects(pay(), /You stopped all your AIs/)
+  up = false
+  await assert.rejects(pay(), /You stopped all your AIs/, 'losing the network does not end a stop')
+  up = true; stopped = false
+  assert.equal(await pay(), 'ok')
+  checks = 0
+  await Promise.all([pay(), pay()]); assert.equal(checks, 0, 'a fresh answer is reused')
+  const asks = make({ requireApproval: ['pay'] }, async () => { stopped = true; return true })
+  ran = 0
+  await assert.rejects(asks(), /You stopped all your AIs/); assert.equal(ran, 0)
 })

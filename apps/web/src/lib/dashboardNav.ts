@@ -32,6 +32,7 @@ export const NAV_FOOTER: NavItem[] = [
 /** Pages shown as sub-tabs of one menu item. The first one is where the menu item goes. */
 export const SCAN_GROUP: NavItem[] = [
   { id: 'scan', label: 'New scan' },
+  { id: 'ship', label: 'Safe to ship?' },
   { id: 'reports', label: 'Reports' },
   { id: 'agents', label: 'Agents' },
   { id: 'checks', label: 'Check library' },
@@ -50,7 +51,7 @@ export const isGuardView = (v: unknown): v is GuardView => GUARD_VIEWS.some(g =>
 /** Old addresses that now live elsewhere. */
 const MOVED: Partial<Record<DashboardTab, DashboardTab>> = { api: 'connect', integrations: 'connect' }
 
-const ALL_TABS: DashboardTab[] = ['overview', 'agents', 'scan', 'reports', 'checks', 'policies', 'workspace', 'billing', 'integrations', 'github', 'guard', 'redteam', 'profiles', 'api', 'connect', 'settings']
+const ALL_TABS: DashboardTab[] = ['overview', 'agents', 'scan', 'ship', 'reports', 'checks', 'policies', 'workspace', 'billing', 'integrations', 'github', 'guard', 'redteam', 'profiles', 'api', 'connect', 'settings']
 
 /** Turns any ?tab= value (old, new or unknown) into the page to show. */
 export function resolveTab(requested: string | null | undefined): DashboardTab {

@@ -168,6 +168,8 @@ export const DEFAULT_RULES: Rule[] = [
   // --- The agent must not turn the guard off ---
   { id: 'guard-config', kind: 'write', pattern: GUARD_CONFIG, decision: 'deny', reason: 'changing the Agent Verify guard settings is not allowed for the agent' },
   { id: 'guard-config-shell', kind: 'shell', pattern: /(\.claude[\\/]settings|\.cursor[\\/]hooks\.json|\.codex[\\/](hooks\.json|config\.toml)|\.agentverify[\\/])/i, unless: /^\s*(cat|less|head|tail|type|more|grep|rg)\b/i, decision: 'deny', reason: 'changing the Agent Verify guard settings is not allowed for the agent' },
+  { id: 'guard-config-remove', kind: 'shell', pattern: /\bagentverify(@[\w.-]+)?(\.cmd)?["']?\s+remove\b/i, decision: 'deny', reason: 'only a person can turn Agent Verify off' },
+  { id: 'guard-config-key', kind: ['read', 'shell'], pattern: /\.agentverify[\\/]+(credentials|connect)\b/i, decision: 'deny', reason: 'opens the saved Agent Verify key' },
 
   // --- Destroying files, history or data ---
   { id: 'rm-root', kind: 'shell', pattern: /\brm\s+(-[a-z]*\s+)*-[a-z]*(r[a-z]*f|f[a-z]*r)[a-z]*\s+(--no-preserve-root\s+)?(\/|~|\$HOME|\*|\.\/?\*?)(\s|$)/i, decision: 'deny', reason: 'deletes everything in a home, root or project folder' },
@@ -237,7 +239,7 @@ export interface PolicyFile {
    * What to do with an "ask" when the agent runs in a mode that approves actions on its own
    * (Claude Code auto or bypass mode), so no person would see the question. Default "block".
    */
-  whenUnattended?: 'block' | 'allow' | 'approve'
+  whenUnattended?: 'block' | 'allow' | 'approve' | 'phone'
 }
 
 /** Company rules, set once on the dashboard and downloaded by every developer's guard. */
@@ -252,8 +254,8 @@ export interface Policy {
   allow: RegExp[]
   /** Always-allowed patterns that also apply to company rules (only the company's own list). */
   companyAllow?: RegExp[]
-  /** block: stop it. allow: let it through. approve: ask a person on the Agent Verify dashboard and wait. */
-  whenUnattended: 'block' | 'allow' | 'approve'
+  /** block: stop it. allow: let it through. approve: ask a person on their phone or the dashboard and wait. phone: do that every time, even when someone is at the screen. */
+  whenUnattended: 'block' | 'allow' | 'approve' | 'phone'
 }
 
 function addRules(into: Rule[], list: PolicyFile['rules'], label: string, problems: string[], locked: boolean, taken: Set<string>) {
@@ -295,9 +297,9 @@ export function buildPolicy(file?: PolicyFile | null, company?: CompanyPolicyFil
   addRules(rules, file?.rules, 'your team rule', problems, false, companyIds)
   const companyAllow = patterns(company?.allow, problems)
   const allow = [...companyAllow, ...(relax ? patterns(file?.allow, problems) : [])]
-  const pick = (v: unknown) => (v === 'allow' || v === 'block' || v === 'approve' ? v : undefined)
+  const pick = (v: unknown) => (v === 'allow' || v === 'block' || v === 'approve' || v === 'phone' ? v : undefined)
   for (const [v, where] of [[file?.whenUnattended, 'this project'], [company?.whenUnattended, 'your company rules']] as const)
-    if (v !== undefined && !pick(v)) problems.push(`whenUnattended in ${where} must be "block", "approve" or "allow"; using "block"`)
+    if (v !== undefined && !pick(v)) problems.push(`whenUnattended in ${where} must be "block", "approve", "phone" or "allow"; using "block"`)
   const whenUnattended = company
     ? (relax && pick(file?.whenUnattended)) || pick(company.whenUnattended) || 'block'
     : pick(file?.whenUnattended) || 'block'
@@ -346,7 +348,10 @@ const UNATTENDED_MODES = new Set(['auto', 'bypassPermissions', 'dontAsk'])
  * Claude Code in auto or bypass mode, or a question Cursor can't show (reading a file, or an edit).
  */
 export function wantsRemoteApproval(v: Verdict, policy: Policy, ctx: { target: 'claude-code' | 'cursor' | 'codex' | 'gemini' | 'antigravity'; permissionMode?: string; event?: string }): boolean {
-  if (v.decision !== 'ask' || policy.whenUnattended !== 'approve') return false
+  if (v.decision !== 'ask') return false
+  // Always ask on the phone. Cursor's "after" events only report what already happened, so there is nothing to ask.
+  if (policy.whenUnattended === 'phone') return !ctx.event?.startsWith('after')
+  if (policy.whenUnattended !== 'approve') return false
   // Codex and Gemini CLI hooks can block or allow but can't ask the person at the screen. Antigravity can.
   if (ctx.target === 'codex' || ctx.target === 'gemini') return true
   if (ctx.target === 'antigravity') return false
@@ -569,7 +574,7 @@ export function combine(verdicts: Verdict[]): Verdict {
 }
 
 /** One line for the activity log, with anything that looks like a secret masked. */
-export function previewAction(a: AgentAction): string {
+export function previewAction(a: AgentAction, max = 300): string {
   if (a.kind === 'code') return `write: ${a.path ?? ''} (contents checked)`.slice(0, 300)
   const s = subject(a)
     .replace(/\b(sk-(proj-|ant-)?[A-Za-z0-9_-]{8})[A-Za-z0-9_-]+/g, '$1****')
@@ -586,5 +591,7 @@ export function previewAction(a: AgentAction): string {
     .replace(/(-----BEGIN ([A-Z]+ )?PRIVATE KEY-----)[\s\S]*?(-----END ([A-Z]+ )?PRIVATE KEY-----|$)/g, '$1 **** ')
     .replace(/(\bBearer\s+)[A-Za-z0-9._~+/=-]{12,}/gi, '$1****')
     .replace(/((?:KEY|TOKEN|SECRET|PASSWORD)[A-Z0-9_]*\s*=\s*)\S+/gi, '$1****')
-  return `${a.kind}: ${s}`.slice(0, 300)
+  const line = `${a.kind}: ${s}`
+  // Never hide that something was cut: a person deciding must know there is more to see.
+  return line.length > max ? `${line.slice(0, max - 24)} … (cut, there is more)` : line
 }

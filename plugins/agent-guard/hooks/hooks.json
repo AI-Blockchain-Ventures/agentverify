@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "npx -y agentverify@2.5.0 hook claude-code --plugin",
+            "command": "npx -y agentverify@2.6.0 hook claude-code --plugin",
             "timeout": 180
           }
         ]

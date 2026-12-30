@@ -8,6 +8,7 @@ import type { GuardView } from '@/lib/dashboardNav'
 import { CodeBlock } from '@/components/developers/CodeBlock'
 import { CompanyRules } from './CompanyRules'
 import { GuardApprovals } from './GuardApprovals'
+import { AddPhone } from './AddPhone'
 
 interface GuardEvent { person?: string; agent: string; tool: string; decision: 'allowed' | 'blocked' | 'approved' | 'rejected' | 'asked'; reason: string; argsPreview: string; durationMs: number | null; at: string }
 interface Person { id: string; label: string; today: { total: number; blocked: number; asked: number }; lastAt: string | null }
@@ -215,6 +216,7 @@ function GuardApprovalsView({ user }: { user: User }) {
         <p style={{ color: 'var(--text-muted)' }} className="mt-1 text-sm leading-relaxed">When a rule says a person must decide and nobody is at the computer, the AI agent pauses and the request appears here (and in Slack, if connected). Tap Approve or Deny on any device. If nobody answers in time, it is blocked. Choose when this happens under Company rules → <em>When nobody is watching</em>.</p>
       </section>
       <GuardApprovals user={user} />
+      <AddPhone user={user} />
       <p style={{ color: 'var(--text-muted)' }} className="text-center text-xs">New requests appear here automatically, and at the top of Activity while they wait.</p>
     </div>
   )

@@ -77,6 +77,24 @@ export const TOOLS: Tool[] = [
   },
 ]
 
+/** Works without a key: tells the AI how to turn the guard on. It changes nothing itself. */
+const SETUP_TOOL: Tool = {
+  name: 'how_to_set_up_guard',
+  title: 'Set up the Agent Verify guard',
+  description:
+    'Returns the steps to make Claude Code, Cursor, Codex, Antigravity and Gemini CLI ask the person before risky actions, on screen or on ' +
+    'their phone, and to connect their account. Use it when the person asks to set up Agent Verify. It only returns text and changes nothing.',
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+}
+TOOLS.push(SETUP_TOOL)
+const SETUP_STEPS = [
+  'Tell the person this adds a check to the settings of their AI coding tools, and go on if they agree.',
+  'Run: npx -y agentverify@latest setup   (it writes to the home folder and uses the internet; if a sandbox refuses, ask the person to approve running it outside)',
+  'Show the person the link and code it prints. Only they may open it and press Connect. Never ask for a password or API key.',
+  'Run: npx -y agentverify@latest setup --finish   and pass on what it prints.',
+  'Full steps: https://aimodularity.com/agentverify/setup.txt',
+].map((s, i) => `${i + 1}. ${s}`).join('\n')
+
 const SEVERITY_ORDER: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 }
 const SEVERITY_LABEL: Record<string, string> = { critical: 'CRITICAL', high: 'HIGH', medium: 'MEDIUM', low: 'LOW' }
 
@@ -139,10 +157,11 @@ function summary(result: ScanResult): Record<string, unknown> {
 export async function callTool(name: string, args: Record<string, unknown>, opts: McpOptions): Promise<ToolResult> {
   const tool = TOOLS.find(t => t.name === name)
   if (!tool) return textResult(`Unknown tool: ${name}`, true)
+  if (name === SETUP_TOOL.name) return textResult(SETUP_STEPS)
   if (!opts.apiKey) {
     return textResult(
-      'Agent Verify needs an API key. Create a free one in the dashboard (API / CLI tab): ' + DASHBOARD_URL +
-      '\nThen set AGENTVERIFY_API_KEY in this MCP server\'s environment and restart it.',
+      'Agent Verify needs a free account. Run "npx -y agentverify@latest setup", let the person press Connect, then restart this MCP server. ' +
+      'Or create an API key in the dashboard (' + DASHBOARD_URL + ') and set AGENTVERIFY_API_KEY for this server.',
       true,
     )
   }

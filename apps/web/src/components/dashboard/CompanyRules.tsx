@@ -8,7 +8,7 @@ import { apiCall } from '@/lib/v2Api'
 type Decision = 'allow' | 'ask' | 'deny'
 type Kind = 'shell' | 'read' | 'write' | 'code' | 'fetch' | 'mcp'
 interface CustomRule { id: string; kind: Kind; pattern: string; decision: Decision; reason?: string }
-interface CompanyPolicy { disable: string[]; rules: CustomRule[]; allow: string[]; whenUnattended: 'block' | 'allow' | 'approve'; projectsCanRelax: boolean }
+interface CompanyPolicy { disable: string[]; rules: CustomRule[]; allow: string[]; whenUnattended: 'block' | 'allow' | 'approve' | 'phone'; projectsCanRelax: boolean }
 interface PolicyResponse { policy: CompanyPolicy | null; updatedAt: string | null; source: 'own' | 'team'; canEdit: boolean; teamWide?: boolean }
 
 /**
@@ -19,6 +19,8 @@ export const BUILT_IN_RULES: Array<{ group: string; rules: Array<{ id: string; d
   { group: 'Guard settings', rules: [
     { id: 'guard-config', decision: 'deny', label: 'Changing the guard settings (file edits)', locked: true },
     { id: 'guard-config-shell', decision: 'deny', label: 'Changing the guard settings (commands)', locked: true },
+    { id: 'guard-config-remove', decision: 'deny', label: 'Turning Agent Verify off', locked: true },
+    { id: 'guard-config-key', decision: 'deny', label: 'Opening the saved Agent Verify key', locked: true },
   ] },
   { group: 'Deleting and wiping', rules: [
     { id: 'rm-root', decision: 'deny', label: 'Deleting a whole drive, home folder or project' },
@@ -186,10 +188,11 @@ export function CompanyRules({ user }: { user: User }) {
         <div className="grid gap-4 md:grid-cols-2">
           <label className="block text-sm" style={{ color: 'var(--text-secondary)' }}>
             <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>When nobody is watching</span>
-            <span style={muted} className="mt-1 block text-xs">In auto or bypass mode the agent approves its own questions. Asking on the dashboard pauses the agent and pings your Slack or email from alert settings.</span>
-            <select value={draft.whenUnattended} onChange={e => setDraft(d => ({ ...d, whenUnattended: e.target.value as 'block' | 'allow' | 'approve' }))} style={input} className="mt-2 rounded-lg px-2 py-1.5 text-sm">
+            <span style={muted} className="mt-1 block text-xs">In auto or bypass mode the agent approves its own questions. Asking pauses the agent and buzzes your phone (and Slack or email, from alert settings).</span>
+            <select value={draft.whenUnattended} onChange={e => setDraft(d => ({ ...d, whenUnattended: e.target.value as 'block' | 'allow' | 'approve' | 'phone' }))} style={input} className="mt-2 rounded-lg px-2 py-1.5 text-sm">
               <option value="block">Block anything that needs a person</option>
-              <option value="approve">Ask a person on this dashboard (waits up to 2 minutes)</option>
+              <option value="approve">Ask my phone (waits up to 2 minutes)</option>
+              <option value="phone">Always ask my phone, even when someone is watching</option>
               <option value="allow">Let the agent decide</option>
             </select>
           </label>

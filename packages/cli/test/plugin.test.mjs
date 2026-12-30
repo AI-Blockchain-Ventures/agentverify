@@ -49,7 +49,7 @@ test('the plugin steps aside when protect already guards the folder, so nothing 
   mkdirSync(sub, { recursive: true }); mkdirSync(join(home, '.claude'), { recursive: true })
   const settings = command => JSON.stringify({ hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command }] }] } })
   assert.equal(protectHookInstalled(sub, home), false, 'nothing installed')
-  writeFileSync(join(home, '.claude', 'settings.json'), settings('npx -y agentverify@2.5.0 hook claude-code --plugin'))
+  writeFileSync(join(home, '.claude', 'settings.json'), settings('npx -y agentverify@2.6.0 hook claude-code --plugin'))
   assert.equal(protectHookInstalled(sub, home), false, 'the plugin\'s own command doesn\'t count')
   mkdirSync(join(project, '.claude'))
   writeFileSync(join(project, '.claude', 'settings.json'), settings('npx -y agentverify@2.4.0 hook claude-code'))

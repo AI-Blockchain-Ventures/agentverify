@@ -39,7 +39,7 @@ export function AttackTestingSection() {
             <div className="mb-4 inline-flex w-fit rounded-full bg-[#7C3AED]/10 px-3 py-1 text-xs font-semibold text-[color:var(--accent-purple-text)]">{c.label}</div>
             <h3 style={{ color: 'var(--text-primary)' }} className="mb-2 font-semibold">{c.title}</h3>
             <p style={{ color: 'var(--text-secondary)' }} className="flex-1 text-sm leading-relaxed">{c.body}</p>
-            <code style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-primary)' }} className="mt-4 block overflow-x-auto whitespace-nowrap rounded-lg px-3 py-2 font-mono text-xs">{c.code}</code>
+            <code tabIndex={0} aria-label="Example command (scroll to see all)" style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text-primary)' }} className="mt-4 block overflow-x-auto whitespace-nowrap rounded-lg px-3 py-2 font-mono text-xs">{c.code}</code>
             <Link href={c.href} className="mt-4 text-sm font-semibold text-[color:var(--accent-purple-text)] hover:underline">{c.cta} →</Link>
           </div>
         ))}
